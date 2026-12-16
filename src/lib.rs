@@ -1,22 +1,78 @@
 //! Safe Rust bindings for the [Stim](https://github.com/quantumlib/Stim) stabilizer circuit simulator.
 
 mod ffi;
-
-mod circuit;
-mod dem;
-mod error;
-mod sampler;
 mod util;
 
-pub use circuit::{
-    Circuit, DetectionEventBatch, ReferenceSigns, ReferenceSignsPacked, SurfaceCodeConfig,
-};
-pub use dem::{
-    DemError, DemInstruction, DemInstructionKind, DemOptions, DemTarget, DemTargetKind,
-    DetectorErrorModel, DetectorErrorModelFlat, RepeatBlock,
-};
-pub use error::StimError;
-pub use sampler::{Sampler, SamplerOptions};
+mod bit_table;
+mod circuit;
+mod circuit_analysis;
+mod circuit_convert;
+mod circuit_instruction;
+mod cli;
+mod clifford_string;
+mod dem;
+mod dem_sampler;
+mod detector_sampler;
+mod diagram;
+mod error;
+mod flip_simulator;
+mod flow;
+mod gate_data;
+mod gate_target;
+mod m2d;
+mod matched_error;
+mod pauli_string;
+mod sampler;
+mod shot_data;
+mod tableau;
+mod tableau_simulator;
+
+#[allow(unused_imports)]
+pub use bit_table::*;
+#[allow(unused_imports)]
+pub use circuit::*;
+#[allow(unused_imports)]
+pub use circuit_analysis::*;
+#[allow(unused_imports)]
+pub use circuit_convert::*;
+#[allow(unused_imports)]
+pub use circuit_instruction::*;
+#[allow(unused_imports)]
+pub use cli::*;
+#[allow(unused_imports)]
+pub use clifford_string::*;
+#[allow(unused_imports)]
+pub use dem::*;
+#[allow(unused_imports)]
+pub use dem_sampler::*;
+#[allow(unused_imports)]
+pub use detector_sampler::*;
+#[allow(unused_imports)]
+pub use diagram::*;
+#[allow(unused_imports)]
+pub use error::*;
+#[allow(unused_imports)]
+pub use flip_simulator::*;
+#[allow(unused_imports)]
+pub use flow::*;
+#[allow(unused_imports)]
+pub use gate_data::*;
+#[allow(unused_imports)]
+pub use gate_target::*;
+#[allow(unused_imports)]
+pub use m2d::*;
+#[allow(unused_imports)]
+pub use matched_error::*;
+#[allow(unused_imports)]
+pub use pauli_string::*;
+#[allow(unused_imports)]
+pub use sampler::*;
+#[allow(unused_imports)]
+pub use shot_data::*;
+#[allow(unused_imports)]
+pub use tableau::*;
+#[allow(unused_imports)]
+pub use tableau_simulator::*;
 
 #[cfg(test)]
 mod tests {

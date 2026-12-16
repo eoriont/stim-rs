@@ -4,8 +4,7 @@ version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 description = "Native Rust bindings for the Stim stabilizer circuit simulator."
-repository = "https://github.com/quantumlib/Stim"
-homepage = "https://github.com/quantumlib/Stim"
+repository = "https://github.com/eoriont/stim-rs"
 readme = "README.md"
 
 [dependencies]

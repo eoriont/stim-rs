@@ -11,6 +11,20 @@ pub struct Circuit {
 }
 
 impl Circuit {
+    /// Creates an empty circuit.
+    pub fn new() -> Self {
+        Self::from_inner(ffi::circuit_empty())
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn from_inner(inner: UniquePtr<ffi::CircuitHandle>) -> Self {
+        assert!(
+            !inner.is_null(),
+            "Circuit handle unexpectedly null (internal bug)"
+        );
+        Self { inner }
+    }
+
     /// Parses a circuit from the provided text.
     pub fn from_text(src: &str) -> Result<Self, StimError> {
         let inner = ffi::circuit_from_text(src)?;
@@ -114,6 +128,7 @@ impl Circuit {
         DetectionEventBatch::try_from(raw)
     }
 
+    #[allow(dead_code)]
     pub(crate) fn as_ref(&self) -> &ffi::CircuitHandle {
         self.inner
             .as_ref()
@@ -297,5 +312,33 @@ impl Default for SurfaceCodeConfig {
             before_measure_flip_probability: 0.0,
             after_reset_flip_probability: 0.0,
         }
+    }
+}
+
+impl Default for Circuit {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl PartialEq for Circuit {
+    fn eq(&self, other: &Self) -> bool {
+        ffi::circuit_eq(self.as_ref(), other.as_ref())
+    }
+}
+
+impl Eq for Circuit {}
+
+impl fmt::Display for Circuit {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.to_stim_string())
+    }
+}
+
+impl std::str::FromStr for Circuit {
+    type Err = StimError;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        Self::from_text(text)
     }
 }

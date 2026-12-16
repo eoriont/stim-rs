@@ -141,10 +141,19 @@ impl Default for DemOptions {
 
 /// A detector error model that can be inspected and mutated.
 pub struct DetectorErrorModel {
-    inner: UniquePtr<ffi::DetectorErrorModelHandle>,
+    pub(crate) inner: UniquePtr<ffi::DetectorErrorModelHandle>,
 }
 
 impl DetectorErrorModel {
+    #[allow(dead_code)]
+    pub(crate) fn from_inner(inner: UniquePtr<ffi::DetectorErrorModelHandle>) -> Self {
+        assert!(
+            !inner.is_null(),
+            "DetectorErrorModel handle unexpectedly null (internal bug)"
+        );
+        Self { inner }
+    }
+
     /// Parses a detector error model from text.
     pub fn from_text(src: &str) -> Result<Self, StimError> {
         let inner = ffi::detector_error_model_from_text(src)?;
@@ -271,7 +280,7 @@ impl DetectorErrorModel {
             .cloned()
             .map(ffi::DemTargetOwned::from)
             .collect();
-        ffi::detector_error_model_append_error(self.inner.pin_mut(), probability, &owned, tag);
+        ffi::detector_error_model_append_error(self.inner.pin_mut(), probability, &owned, tag)?;
         Ok(())
     }
 
@@ -286,7 +295,7 @@ impl DetectorErrorModel {
             coord_shift,
             detector_shift,
             tag,
-        );
+        )?;
         Ok(())
     }
 
@@ -301,7 +310,7 @@ impl DetectorErrorModel {
             coords,
             &ffi::DemTargetOwned::from(target.clone()),
             tag,
-        );
+        )?;
         Ok(())
     }
 
@@ -314,7 +323,7 @@ impl DetectorErrorModel {
             self.inner.pin_mut(),
             &ffi::DemTargetOwned::from(target.clone()),
             tag,
-        );
+        )?;
         Ok(())
     }
 
@@ -329,20 +338,21 @@ impl DetectorErrorModel {
             repeat_count,
             body.as_ref(),
             tag,
-        );
+        )?;
         Ok(())
     }
 
     pub fn append_from_text(&mut self, text: &str) -> Result<(), StimError> {
-        ffi::detector_error_model_append_from_text(self.inner.pin_mut(), text);
+        ffi::detector_error_model_append_from_text(self.inner.pin_mut(), text)?;
         Ok(())
     }
 
     pub fn append_from_file(&mut self, path: &str) -> Result<(), StimError> {
-        ffi::detector_error_model_append_from_file(self.inner.pin_mut(), path);
+        ffi::detector_error_model_append_from_file(self.inner.pin_mut(), path)?;
         Ok(())
     }
 
+    #[allow(dead_code)]
     pub(crate) fn as_ref(&self) -> &ffi::DetectorErrorModelHandle {
         self.inner
             .as_ref()
@@ -488,5 +498,11 @@ impl From<ffi::DetectorErrorModelFlat> for DetectorErrorModelFlat {
             num_detectors: raw.num_detectors,
             num_observables: raw.num_observables,
         }
+    }
+}
+
+impl fmt::Display for DetectorErrorModel {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.to_stim_string())
     }
 }

@@ -18,6 +18,10 @@
 #include "stim/mem/simd_bits.h"
 #include "stim/dem/detector_error_model.h"
 #include "stim/gen/gen_surface_code.h"
+#include "stim/stabilizers/clifford_string.h"
+#include "stim/stabilizers/flex_pauli_string.h"
+#include "stim/stabilizers/flow.h"
+#include "stim/stabilizers/tableau.h"
 #include "stim/util_top/circuit_to_dem.h"
 
 #ifdef __clang__
@@ -43,6 +47,58 @@ struct SamplerHandle {
     bool skip_reference_sample;
     std::mt19937_64 rng;
 };
+
+/// SIMD width used for every templated Stim type that crosses the boundary.
+constexpr size_t W = stim::MAX_BITWORD_WIDTH;
+
+/// Wraps FlexPauliString (the backing type of python's stim.PauliString), which allows imaginary signs.
+struct PauliStringHandle {
+    stim::FlexPauliString value;
+};
+struct TableauHandle {
+    stim::Tableau<W> value;
+};
+struct CliffordStringHandle {
+    stim::CliffordString<W> value;
+};
+struct FlowHandle {
+    stim::Flow<W> value;
+};
+
+/// Deterministic rng when use_seed is set, otherwise seeded from system entropy.
+std::mt19937_64 make_rng(uint64_t seed, bool use_seed);
+
+struct RawInstruction;
+/// Appends with validation and fusion. Throws std::invalid_argument on bad input.
+void append_raw_instruction(stim::Circuit &circuit, const RawInstruction &instruction);
+
+std::unique_ptr<CircuitHandle> circuit_empty();
+bool circuit_eq(const CircuitHandle &lhs, const CircuitHandle &rhs);
+void circuit_append_raw(CircuitHandle &circuit, const RawInstruction &instruction);
+
+std::unique_ptr<PauliStringHandle> pauli_string_identity(size_t num_qubits);
+std::unique_ptr<PauliStringHandle> pauli_string_from_text(rust::Str text);
+std::unique_ptr<PauliStringHandle> pauli_string_clone(const PauliStringHandle &p);
+bool pauli_string_eq(const PauliStringHandle &a, const PauliStringHandle &b);
+rust::String pauli_string_str(const PauliStringHandle &p);
+size_t pauli_string_len(const PauliStringHandle &p);
+
+std::unique_ptr<TableauHandle> tableau_identity(size_t num_qubits);
+std::unique_ptr<TableauHandle> tableau_clone(const TableauHandle &t);
+bool tableau_eq(const TableauHandle &a, const TableauHandle &b);
+rust::String tableau_str(const TableauHandle &t);
+size_t tableau_len(const TableauHandle &t);
+
+std::unique_ptr<CliffordStringHandle> clifford_string_identity(size_t num_qubits);
+std::unique_ptr<CliffordStringHandle> clifford_string_clone(const CliffordStringHandle &c);
+bool clifford_string_eq(const CliffordStringHandle &a, const CliffordStringHandle &b);
+rust::String clifford_string_str(const CliffordStringHandle &c);
+size_t clifford_string_len(const CliffordStringHandle &c);
+
+std::unique_ptr<FlowHandle> flow_from_text(rust::Str text);
+std::unique_ptr<FlowHandle> flow_clone(const FlowHandle &f);
+bool flow_eq(const FlowHandle &a, const FlowHandle &b);
+rust::String flow_str(const FlowHandle &f);
 
 struct ReferenceSignsRaw;
 struct DemError;

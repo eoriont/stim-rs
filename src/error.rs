@@ -10,4 +10,7 @@ pub enum StimError {
     /// An integer conversion failed due to platform limits.
     #[error("{0}")]
     Conversion(String),
+    /// An argument was rejected before reaching Stim.
+    #[error("{0}")]
+    InvalidArgument(String),
 }

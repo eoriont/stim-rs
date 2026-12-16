@@ -6,6 +6,43 @@ mod ffi {
         type CircuitHandle;
         type SamplerHandle;
         type DetectorErrorModelHandle;
+        type PauliStringHandle;
+        type TableauHandle;
+        type CliffordStringHandle;
+        type FlowHandle;
+
+        fn circuit_empty() -> UniquePtr<CircuitHandle>;
+        fn circuit_eq(lhs: &CircuitHandle, rhs: &CircuitHandle) -> bool;
+        /// Validates and appends one (non-REPEAT) instruction, fusing like `stim.Circuit.append`.
+        fn circuit_append_raw(
+            circuit: Pin<&mut CircuitHandle>,
+            instruction: &RawInstruction,
+        ) -> Result<()>;
+
+        fn pauli_string_identity(num_qubits: usize) -> Result<UniquePtr<PauliStringHandle>>;
+        fn pauli_string_from_text(text: &str) -> Result<UniquePtr<PauliStringHandle>>;
+        fn pauli_string_clone(p: &PauliStringHandle) -> UniquePtr<PauliStringHandle>;
+        fn pauli_string_eq(a: &PauliStringHandle, b: &PauliStringHandle) -> bool;
+        fn pauli_string_str(p: &PauliStringHandle) -> String;
+        fn pauli_string_len(p: &PauliStringHandle) -> usize;
+
+        fn tableau_identity(num_qubits: usize) -> Result<UniquePtr<TableauHandle>>;
+        fn tableau_clone(t: &TableauHandle) -> UniquePtr<TableauHandle>;
+        fn tableau_eq(a: &TableauHandle, b: &TableauHandle) -> bool;
+        fn tableau_str(t: &TableauHandle) -> String;
+        fn tableau_len(t: &TableauHandle) -> usize;
+
+        fn clifford_string_identity(num_qubits: usize) -> Result<UniquePtr<CliffordStringHandle>>;
+        fn clifford_string_clone(c: &CliffordStringHandle) -> UniquePtr<CliffordStringHandle>;
+        fn clifford_string_eq(a: &CliffordStringHandle, b: &CliffordStringHandle) -> bool;
+        fn clifford_string_str(c: &CliffordStringHandle) -> String;
+        fn clifford_string_len(c: &CliffordStringHandle) -> usize;
+
+        fn flow_from_text(text: &str) -> Result<UniquePtr<FlowHandle>>;
+        fn flow_clone(f: &FlowHandle) -> UniquePtr<FlowHandle>;
+        fn flow_eq(a: &FlowHandle, b: &FlowHandle) -> bool;
+        fn flow_str(f: &FlowHandle) -> String;
+
         fn circuit_from_text(text: &str) -> Result<UniquePtr<CircuitHandle>>;
         fn circuit_clone(circuit: &CircuitHandle) -> UniquePtr<CircuitHandle>;
         fn circuit_count_qubits(circuit: &CircuitHandle) -> u64;
@@ -103,38 +140,38 @@ mod ffi {
             probability: f64,
             targets: &[DemTargetOwned],
             tag: &str,
-        );
+        ) -> Result<()>;
         fn detector_error_model_append_shift_detectors(
             model: Pin<&mut DetectorErrorModelHandle>,
             coord_shift: &[f64],
             detector_shift: u64,
             tag: &str,
-        );
+        ) -> Result<()>;
         fn detector_error_model_append_detector(
             model: Pin<&mut DetectorErrorModelHandle>,
             coords: &[f64],
             target: &DemTargetOwned,
             tag: &str,
-        );
+        ) -> Result<()>;
         fn detector_error_model_append_logical_observable(
             model: Pin<&mut DetectorErrorModelHandle>,
             target: &DemTargetOwned,
             tag: &str,
-        );
+        ) -> Result<()>;
         fn detector_error_model_append_repeat_block(
             model: Pin<&mut DetectorErrorModelHandle>,
             repeat_count: u64,
             body: &DetectorErrorModelHandle,
             tag: &str,
-        );
+        ) -> Result<()>;
         fn detector_error_model_append_from_text(
             model: Pin<&mut DetectorErrorModelHandle>,
             text: &str,
-        );
+        ) -> Result<()>;
         fn detector_error_model_append_from_file(
             model: Pin<&mut DetectorErrorModelHandle>,
             path: &str,
-        );
+        ) -> Result<()>;
         fn dem_target_relative_detector(id: u64) -> DemTargetOwned;
         fn dem_target_observable(id: u64) -> DemTargetOwned;
         fn dem_target_separator() -> DemTargetOwned;
@@ -148,6 +185,15 @@ mod ffi {
         ) -> DetectorFinalShift;
         fn detector_error_model_layout_str(model: &DetectorErrorModelHandle) -> String;
         fn detector_error_model_hint_str(model: &DetectorErrorModelHandle) -> String;
+    }
+
+    /// A circuit instruction crossing the FFI boundary. `targets` holds raw `stim::GateTarget::data`.
+    #[derive(Debug, Clone)]
+    struct RawInstruction {
+        name: String,
+        targets: Vec<u32>,
+        args: Vec<f64>,
+        tag: String,
     }
 
     #[derive(Debug)]
@@ -223,3 +269,18 @@ mod ffi {
 }
 
 pub(crate) use ffi::*;
+
+// SAFETY: these handles own plain C++ value types (vectors, bit tables, rngs) with no thread
+// affinity, shared ownership or interior mutability behind `const` methods.
+macro_rules! plain_value_handles {
+    ($($t:ty),* $(,)?) => { $(unsafe impl Send for $t {} unsafe impl Sync for $t {})* };
+}
+plain_value_handles!(
+    CircuitHandle,
+    SamplerHandle,
+    DetectorErrorModelHandle,
+    PauliStringHandle,
+    TableauHandle,
+    CliffordStringHandle,
+    FlowHandle,
+);

@@ -1,5 +1,5 @@
 #include "stim_rs/shim.h"
-#include "stim-rs/src/ffi.rs.h"
+#include "stim-rs/src/ffi/base.rs.h"
 
 #include <limits>
 #include <random>
@@ -166,14 +166,6 @@ size_t expect_size_fits_u64(uint64_t value) {
         throw std::overflow_error("Value exceeds platform limits.");
     }
     return static_cast<size_t>(value);
-}
-
-std::mt19937_64 make_rng(const std::optional<uint64_t> &seed) {
-    if (seed.has_value()) {
-        return std::mt19937_64(*seed);
-    }
-    std::random_device rd;
-    return std::mt19937_64(rd());
 }
 
 DemTargetOwned convert_target(const stim::DemTarget &target) {
@@ -363,7 +355,7 @@ SampledDetectionEvents circuit_sample_detection_events(
     const CircuitHandle &circuit, uint64_t shots, uint64_t seed, bool use_seed) {
     return handle_errors([&]() {
         size_t shot_count = expect_size_fits_u64(shots);
-        std::mt19937_64 rng = make_rng(use_seed ? std::optional<uint64_t>(seed) : std::nullopt);
+        std::mt19937_64 rng = make_rng(seed, use_seed);
         auto tables = stim::sample_batch_detection_events<stim::MAX_BITWORD_WIDTH>(circuit.circuit, shot_count, rng);
         SampledDetectionEvents out;
         out.num_detectors = circuit.circuit.count_detectors();
@@ -608,12 +600,11 @@ std::unique_ptr<CircuitHandle> circuit_surface_code(
 std::unique_ptr<SamplerHandle> sampler_create(
     const CircuitHandle &circuit, bool skip_reference_sample, uint64_t seed, bool use_seed) {
     return handle_errors([&]() {
-        std::optional<uint64_t> maybe_seed = use_seed ? std::make_optional(seed) : std::nullopt;
         stim::simd_bits<stim::MAX_BITWORD_WIDTH> reference =
             skip_reference_sample ? stim::simd_bits<stim::MAX_BITWORD_WIDTH>(circuit.circuit.count_measurements())
                                   : TableauSimulator<stim::MAX_BITWORD_WIDTH>::reference_sample_circuit(circuit.circuit);
         return std::make_unique<SamplerHandle>(
-            circuit.circuit, std::move(reference), skip_reference_sample, make_rng(maybe_seed));
+            circuit.circuit, std::move(reference), skip_reference_sample, make_rng(seed, use_seed));
     });
 }
 
@@ -640,7 +631,7 @@ rust::Vec<uint8_t> sampler_sample_bit_packed(SamplerHandle &sampler, uint64_t sh
 }
 
 void sampler_reseed(SamplerHandle &sampler, uint64_t seed) {
-    sampler.rng.seed(seed);
+    sampler.rng = make_rng(seed, true);
 }
 
 rust::Vec<DemDetectorCoordinates> detector_error_model_get_detector_coordinates(
@@ -714,6 +705,106 @@ rust::String detector_error_model_hint_str(const DetectorErrorModelHandle &model
         ss << "# coord_shift " << format_coord_list(result.second) << "\n";
         return ss.str();
     });
+}
+
+std::mt19937_64 make_rng(uint64_t seed, bool use_seed) {
+    if (use_seed) {
+        return std::mt19937_64(seed ^ stim::INTENTIONAL_VERSION_SEED_INCOMPATIBILITY);
+    }
+    return stim::externally_seeded_rng();
+}
+
+void append_raw_instruction(stim::Circuit &circuit, const RawInstruction &instruction) {
+    std::string_view name(instruction.name.data(), instruction.name.size());
+    const stim::Gate &gate = stim::GATE_DATA.at(name);
+    if (gate.id == stim::GateType::REPEAT) {
+        throw std::invalid_argument("REPEAT blocks can't be appended as a plain instruction.");
+    }
+    std::vector<stim::GateTarget> targets;
+    targets.reserve(instruction.targets.size());
+    for (uint32_t t : instruction.targets) {
+        targets.push_back(stim::GateTarget{t});
+    }
+    std::vector<double> args(instruction.args.begin(), instruction.args.end());
+    circuit.safe_append(
+        stim::CircuitInstruction(
+            gate.id, args, targets, std::string_view(instruction.tag.data(), instruction.tag.size())));
+}
+
+std::unique_ptr<CircuitHandle> circuit_empty() {
+    return std::make_unique<CircuitHandle>(stim::Circuit());
+}
+bool circuit_eq(const CircuitHandle &lhs, const CircuitHandle &rhs) {
+    return lhs.circuit == rhs.circuit;
+}
+void circuit_append_raw(CircuitHandle &circuit, const RawInstruction &instruction) {
+    append_raw_instruction(circuit.circuit, instruction);
+}
+
+std::unique_ptr<PauliStringHandle> pauli_string_identity(size_t num_qubits) {
+    return std::make_unique<PauliStringHandle>(PauliStringHandle{stim::FlexPauliString(num_qubits)});
+}
+std::unique_ptr<PauliStringHandle> pauli_string_from_text(rust::Str text) {
+    return std::make_unique<PauliStringHandle>(
+        PauliStringHandle{stim::FlexPauliString::from_text(std::string_view(text.data(), text.size()))});
+}
+std::unique_ptr<PauliStringHandle> pauli_string_clone(const PauliStringHandle &p) {
+    return std::make_unique<PauliStringHandle>(p);
+}
+bool pauli_string_eq(const PauliStringHandle &a, const PauliStringHandle &b) {
+    return a.value == b.value;
+}
+rust::String pauli_string_str(const PauliStringHandle &p) {
+    return rust::String(p.value.str());
+}
+size_t pauli_string_len(const PauliStringHandle &p) {
+    return p.value.value.num_qubits;
+}
+
+std::unique_ptr<TableauHandle> tableau_identity(size_t num_qubits) {
+    return std::make_unique<TableauHandle>(TableauHandle{stim::Tableau<W>(num_qubits)});
+}
+std::unique_ptr<TableauHandle> tableau_clone(const TableauHandle &t) {
+    return std::make_unique<TableauHandle>(t);
+}
+bool tableau_eq(const TableauHandle &a, const TableauHandle &b) {
+    return a.value == b.value;
+}
+rust::String tableau_str(const TableauHandle &t) {
+    return rust::String(t.value.str());
+}
+size_t tableau_len(const TableauHandle &t) {
+    return t.value.num_qubits;
+}
+
+std::unique_ptr<CliffordStringHandle> clifford_string_identity(size_t num_qubits) {
+    return std::make_unique<CliffordStringHandle>(CliffordStringHandle{stim::CliffordString<W>(num_qubits)});
+}
+std::unique_ptr<CliffordStringHandle> clifford_string_clone(const CliffordStringHandle &c) {
+    return std::make_unique<CliffordStringHandle>(c);
+}
+bool clifford_string_eq(const CliffordStringHandle &a, const CliffordStringHandle &b) {
+    return a.value == b.value;
+}
+rust::String clifford_string_str(const CliffordStringHandle &c) {
+    return rust::String(c.value.py_str());
+}
+size_t clifford_string_len(const CliffordStringHandle &c) {
+    return c.value.num_qubits;
+}
+
+std::unique_ptr<FlowHandle> flow_from_text(rust::Str text) {
+    return std::make_unique<FlowHandle>(
+        FlowHandle{stim::Flow<W>::from_str(std::string_view(text.data(), text.size()))});
+}
+std::unique_ptr<FlowHandle> flow_clone(const FlowHandle &f) {
+    return std::make_unique<FlowHandle>(f);
+}
+bool flow_eq(const FlowHandle &a, const FlowHandle &b) {
+    return a.value == b.value;
+}
+rust::String flow_str(const FlowHandle &f) {
+    return rust::String(f.value.str());
 }
 
 }  // namespace stimrs
