@@ -1,0 +1,44 @@
+PauliString.__add__	PauliString: Add
+PauliString.__eq__	PauliString: PartialEq
+PauliString.__getitem__	PauliString::get
+PauliString.__iadd__	PauliString: AddAssign
+PauliString.__imul__	PauliString: MulAssign
+PauliString.__init__	PauliString::new
+PauliString.__itruediv__	PauliString: DivAssign
+PauliString.__len__	PauliString::len
+PauliString.__mul__	PauliString: Mul
+PauliString.__ne__	PauliString: PartialEq
+PauliString.__neg__	PauliString: Neg
+PauliString.__pos__	n/a: Rust has no unary + operator (use clone)
+PauliString.__repr__	PauliString: Debug
+PauliString.__rmul__	PauliString: Mul
+PauliString.__setitem__	PauliString::set
+PauliString.__str__	PauliString: Display
+PauliString.__truediv__	PauliString: Div
+PauliString.after	PauliString::after
+PauliString.before	PauliString::before
+PauliString.commutes	PauliString::commutes
+PauliString.copy	PauliString::copy
+PauliString.extended_product	PauliString::extended_product
+PauliString.from_numpy	PauliString::from_numpy
+PauliString.from_unitary_matrix	PauliString::from_unitary_matrix
+PauliString.iter_all	PauliString::iter_all
+PauliString.pauli_indices	PauliString::pauli_indices
+PauliString.random	PauliString::random
+PauliString.sign	PauliString::sign
+PauliString.to_numpy	PauliString::to_numpy
+PauliString.to_tableau	PauliString::to_tableau
+PauliString.to_unitary_matrix	PauliString::to_unitary_matrix
+PauliString.weight	PauliString::weight
+PauliStringIterator.__iter__	PauliStringIterator: Iterator
+PauliStringIterator.__next__	PauliStringIterator: Iterator
+Flow.__eq__	Flow: PartialEq
+Flow.__init__	Flow::new
+Flow.__mul__	Flow::mul
+Flow.__ne__	Flow: PartialEq
+Flow.__repr__	Flow: Debug
+Flow.__str__	Flow: Display
+Flow.included_observables_copy	Flow::included_observables_copy
+Flow.input_copy	Flow::input_copy
+Flow.measurements_copy	Flow::measurements_copy
+Flow.output_copy	Flow::output_copy
