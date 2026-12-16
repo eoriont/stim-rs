@@ -1,0 +1,69 @@
+GateData.__eq__	GateData: PartialEq
+GateData.__init__	GateData::new
+GateData.__ne__	GateData: PartialEq
+GateData.__repr__	GateData: Debug
+GateData.__str__	GateData: Display
+GateData.aliases	GateData::aliases
+GateData.flows	GateData::flows
+GateData.generalized_inverse	GateData::generalized_inverse
+GateData.hadamard_conjugated	GateData::hadamard_conjugated
+GateData.inverse	GateData::inverse
+GateData.is_noisy_gate	GateData::is_noisy_gate
+GateData.is_reset	GateData::is_reset
+GateData.is_single_qubit_gate	GateData::is_single_qubit_gate
+GateData.is_symmetric_gate	GateData::is_symmetric_gate
+GateData.is_two_qubit_gate	GateData::is_two_qubit_gate
+GateData.is_unitary	GateData::is_unitary
+GateData.name	GateData::name
+GateData.num_parens_arguments_range	GateData::num_parens_arguments_range
+GateData.produces_measurements	GateData::produces_measurements
+GateData.tableau	GateData::tableau
+GateData.takes_measurement_record_targets	GateData::takes_measurement_record_targets
+GateData.takes_pauli_targets	GateData::takes_pauli_targets
+GateData.unitary_matrix	GateData::unitary_matrix
+GateTarget.__eq__	GateTarget: PartialEq
+GateTarget.__init__	GateTarget::new
+GateTarget.__ne__	GateTarget: PartialEq
+GateTarget.__repr__	GateTarget: Debug
+GateTarget.is_combiner	GateTarget::is_combiner
+GateTarget.is_inverted_result_target	GateTarget::is_inverted_result_target
+GateTarget.is_measurement_record_target	GateTarget::is_measurement_record_target
+GateTarget.is_qubit_target	GateTarget::is_qubit_target
+GateTarget.is_sweep_bit_target	GateTarget::is_sweep_bit_target
+GateTarget.is_x_target	GateTarget::is_x_target
+GateTarget.is_y_target	GateTarget::is_y_target
+GateTarget.is_z_target	GateTarget::is_z_target
+GateTarget.pauli_type	GateTarget::pauli_type
+GateTarget.qubit_value	GateTarget::qubit_value
+GateTarget.value	GateTarget::value
+CliffordString.__add__	CliffordString: Add
+CliffordString.__eq__	CliffordString: PartialEq
+CliffordString.__getitem__	CliffordString::get
+CliffordString.__iadd__	CliffordString: AddAssign
+CliffordString.__imul__	CliffordString: MulAssign
+CliffordString.__init__	CliffordString::new
+CliffordString.__ipow__	CliffordString::ipow
+CliffordString.__len__	CliffordString::len
+CliffordString.__mul__	CliffordString: Mul
+CliffordString.__ne__	CliffordString: PartialEq
+CliffordString.__pow__	CliffordString::pow
+CliffordString.__repr__	CliffordString: Debug
+CliffordString.__rmul__	CliffordString: Mul
+CliffordString.__setitem__	CliffordString::set
+CliffordString.__str__	CliffordString: Display
+CliffordString.all_cliffords_string	CliffordString::all_cliffords_string
+CliffordString.copy	CliffordString::copy
+CliffordString.random	CliffordString::random
+CliffordString.x_outputs	CliffordString::x_outputs
+CliffordString.y_outputs	CliffordString::y_outputs
+CliffordString.z_outputs	CliffordString::z_outputs
+gate_data	gate_data
+target_combined_paulis	target_combined_paulis
+target_combiner	target_combiner
+target_inv	target_inv
+target_pauli	target_pauli
+target_rec	target_rec
+target_sweep_bit	target_sweep_bit
+target_x	target_x
+target_y	target_y
+target_z	target_z
