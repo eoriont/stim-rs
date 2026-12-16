@@ -1,0 +1,60 @@
+Circuit.__add__	Circuit: Add
+Circuit.__eq__	Circuit: PartialEq
+Circuit.__getitem__	Circuit::get
+Circuit.__iadd__	Circuit: AddAssign
+Circuit.__imul__	Circuit: MulAssign
+Circuit.__init__	Circuit::new
+Circuit.__len__	Circuit::len
+Circuit.__mul__	Circuit: Mul
+Circuit.__ne__	Circuit: PartialEq
+Circuit.__repr__	Circuit: Debug
+Circuit.__rmul__	u64: Mul
+Circuit.__str__	Circuit: Display
+Circuit.append	Circuit::append
+Circuit.append_from_stim_program_text	Circuit::append_from_stim_program_text
+Circuit.append_operation	n/a: deprecated alias of Circuit.append
+Circuit.approx_equals	Circuit::approx_equals
+Circuit.clear	Circuit::clear
+Circuit.copy	Circuit::copy
+Circuit.count_determined_measurements	Circuit::count_determined_measurements
+Circuit.decomposed	Circuit::decomposed
+Circuit.flattened	Circuit::flattened
+Circuit.flattened_operations	n/a: deprecated Python tuple format; iterate over Circuit::flattened instead
+Circuit.from_file	Circuit::from_file
+Circuit.generated	Circuit::generated
+Circuit.get_detector_coordinates	Circuit::get_detector_coordinates
+Circuit.get_final_qubit_coordinates	Circuit::get_final_qubit_coordinates
+Circuit.insert	Circuit::insert
+Circuit.num_detectors	Circuit::num_detectors
+Circuit.num_measurements	Circuit::num_measurements
+Circuit.num_observables	Circuit::num_observables
+Circuit.num_qubits	Circuit::num_qubits
+Circuit.num_sweep_bits	Circuit::num_sweep_bits
+Circuit.num_ticks	Circuit::num_ticks
+Circuit.pop	Circuit::pop
+Circuit.reference_detector_and_observable_signs	Circuit::reference_detector_and_observable_signs
+Circuit.reference_sample	Circuit::reference_sample
+Circuit.to_file	Circuit::to_file
+Circuit.with_inlined_feedback	Circuit::with_inlined_feedback
+Circuit.without_noise	Circuit::without_noise
+Circuit.without_tags	Circuit::without_tags
+CircuitInstruction.__eq__	CircuitInstruction: PartialEq
+CircuitInstruction.__init__	CircuitInstruction::new
+CircuitInstruction.__ne__	CircuitInstruction: PartialEq
+CircuitInstruction.__repr__	CircuitInstruction: Debug
+CircuitInstruction.__str__	CircuitInstruction: Display
+CircuitInstruction.gate_args_copy	CircuitInstruction::gate_args_copy
+CircuitInstruction.name	CircuitInstruction::name
+CircuitInstruction.num_measurements	CircuitInstruction::num_measurements
+CircuitInstruction.tag	CircuitInstruction::tag
+CircuitInstruction.target_groups	CircuitInstruction::target_groups
+CircuitInstruction.targets_copy	CircuitInstruction::targets_copy
+CircuitRepeatBlock.__eq__	CircuitRepeatBlock: PartialEq
+CircuitRepeatBlock.__init__	CircuitRepeatBlock::new
+CircuitRepeatBlock.__ne__	CircuitRepeatBlock: PartialEq
+CircuitRepeatBlock.__repr__	CircuitRepeatBlock: Debug
+CircuitRepeatBlock.body_copy	CircuitRepeatBlock::body_copy
+CircuitRepeatBlock.name	CircuitRepeatBlock::name
+CircuitRepeatBlock.num_measurements	CircuitRepeatBlock::num_measurements
+CircuitRepeatBlock.repeat_count	CircuitRepeatBlock::repeat_count
+CircuitRepeatBlock.tag	CircuitRepeatBlock::tag
