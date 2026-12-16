@@ -1,0 +1,48 @@
+Tableau.__add__	Tableau: Add
+Tableau.__call__	Tableau::call
+Tableau.__eq__	Tableau: PartialEq
+Tableau.__iadd__	Tableau: AddAssign
+Tableau.__init__	Tableau::new
+Tableau.__len__	Tableau::len
+Tableau.__mul__	Tableau: Mul
+Tableau.__ne__	Tableau: PartialEq
+Tableau.__pow__	Tableau::pow
+Tableau.__repr__	Tableau: Debug
+Tableau.__str__	Tableau: Display
+Tableau.append	Tableau::append
+Tableau.copy	Tableau::copy
+Tableau.from_circuit	Tableau::from_circuit
+Tableau.from_conjugated_generators	Tableau::from_conjugated_generators
+Tableau.from_named_gate	Tableau::from_named_gate
+Tableau.from_numpy	Tableau::from_numpy
+Tableau.from_stabilizers	Tableau::from_stabilizers
+Tableau.from_state_vector	Tableau::from_state_vector
+Tableau.from_unitary_matrix	Tableau::from_unitary_matrix
+Tableau.inverse	Tableau::inverse
+Tableau.inverse_x_output	Tableau::inverse_x_output
+Tableau.inverse_x_output_pauli	Tableau::inverse_x_output_pauli
+Tableau.inverse_y_output	Tableau::inverse_y_output
+Tableau.inverse_y_output_pauli	Tableau::inverse_y_output_pauli
+Tableau.inverse_z_output	Tableau::inverse_z_output
+Tableau.inverse_z_output_pauli	Tableau::inverse_z_output_pauli
+Tableau.iter_all	Tableau::iter_all
+Tableau.prepend	Tableau::prepend
+Tableau.random	Tableau::random
+Tableau.then	Tableau::then
+Tableau.to_circuit	Tableau::to_circuit
+Tableau.to_numpy	Tableau::to_numpy
+Tableau.to_pauli_string	Tableau::to_pauli_string
+Tableau.to_stabilizers	Tableau::to_stabilizers
+Tableau.to_state_vector	Tableau::to_state_vector
+Tableau.to_unitary_matrix	Tableau::to_unitary_matrix
+Tableau.x_output	Tableau::x_output
+Tableau.x_output_pauli	Tableau::x_output_pauli
+Tableau.x_sign	Tableau::x_sign
+Tableau.y_output	Tableau::y_output
+Tableau.y_output_pauli	Tableau::y_output_pauli
+Tableau.y_sign	Tableau::y_sign
+Tableau.z_output	Tableau::z_output
+Tableau.z_output_pauli	Tableau::z_output_pauli
+Tableau.z_sign	Tableau::z_sign
+TableauIterator.__iter__	TableauIterator: IntoIterator
+TableauIterator.__next__	TableauIterator: Iterator
