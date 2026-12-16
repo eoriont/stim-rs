@@ -3,6 +3,416 @@
 #include "stim-rs/src/ffi/base.rs.h"
 #include "stim-rs/src/ffi/circuit_convert.rs.h"
 
+#include <limits>
+#include <map>
+#include <span>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#ifdef __clang__
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-copy-with-user-provided-copy"
+#pragma clang diagnostic ignored "-Wunused-parameter"
+#endif
+
+#include "stim/diagram/base64.h"
+#include "stim/diagram/crumble.h"
+#include "stim/diagram/detector_slice/detector_slice_set.h"
+#include "stim/diagram/graph/match_graph_3d_drawer.h"
+#include "stim/diagram/graph/match_graph_svg_drawer.h"
+#include "stim/diagram/timeline/timeline_3d_drawer.h"
+#include "stim/diagram/timeline/timeline_ascii_drawer.h"
+#include "stim/diagram/timeline/timeline_svg_drawer.h"
+#include "stim/simulators/error_analyzer.h"
+#include "stim/simulators/matched_error.h"
+#include "stim/util_top/circuit_flow_generators.h"
+#include "stim/util_top/circuit_inverse_qec.h"
+#include "stim/util_top/circuit_vs_tableau.h"
+#include "stim/util_top/export_crumble_url.h"
+#include "stim/util_top/export_qasm.h"
+#include "stim/util_top/export_quirk_url.h"
+#include "stim/util_top/has_flow.h"
+
+#ifdef __clang__
+#pragma clang diagnostic pop
+#endif
+
 namespace stimrs {
+
+namespace {
+
+constexpr size_t MAX_DIAGRAM_ROWS = 1u << 24;
+
+std::string escape_html_for_srcdoc(std::string_view src) {
+    std::stringstream dst;
+    for (char ch : src) {
+        switch (ch) {
+            case '&':
+                dst << "&amp;";
+                break;
+            case '\'':
+                dst << "&apos;";
+                break;
+            case '"':
+                dst << "&quot;";
+                break;
+            case '<':
+                dst << "&lt;";
+                break;
+            case '>':
+                dst << "&gt;";
+                break;
+            default:
+                dst << ch;
+                break;
+        }
+    }
+    return dst.str();
+}
+
+std::string wrap_svg_as_html_iframe(std::string_view svg) {
+    std::stringstream img;
+    img << R"HTML(<img style="max-width: 100%; max-height: 100%" src="data:image/svg+xml;base64,)HTML";
+    stim_draw_internal::write_data_as_base64_to(svg, img);
+    img << R"HTML("/>)HTML";
+    return R"HTML(<iframe style="width: 100%; height: 300px; overflow: hidden; resize: both; border: 1px dashed gray;" frameBorder="0" srcdoc=")HTML" +
+           escape_html_for_srcdoc(img.str()) + R"HTML("></iframe>)HTML";
+}
+
+std::vector<stim_draw_internal::CoordFilter> convert_coord_filters(
+    rust::Slice<const CircuitConvertCoordFilter> filters) {
+    std::vector<stim_draw_internal::CoordFilter> out;
+    if (filters.empty()) {
+        out.push_back(stim_draw_internal::CoordFilter{});
+        return out;
+    }
+    out.reserve(filters.size());
+    for (const auto &item : filters) {
+        stim_draw_internal::CoordFilter filter;
+        if (item.use_target) {
+            filter.use_target = true;
+            if (item.target_kind == 0) {
+                filter.exact_target = stim::DemTarget::relative_detector_id(item.target_value);
+            } else if (item.target_kind == 1) {
+                filter.exact_target = stim::DemTarget::observable_id(item.target_value);
+            } else if (item.target_kind == 2) {
+                filter.exact_target = stim::DemTarget::separator();
+            } else {
+                throw std::invalid_argument("Invalid DemTargetKind in CoordFilter.");
+            }
+        } else {
+            filter.coordinates.assign(item.coordinates.begin(), item.coordinates.end());
+        }
+        out.push_back(std::move(filter));
+    }
+    return out;
+}
+
+std::string render_dem_diagram(const stim::DetectorErrorModel &dem, std::string_view type) {
+    if (type == "matchgraph-svg" || type == "match-graph-svg") {
+        std::stringstream out;
+        stim_draw_internal::dem_match_graph_to_svg_diagram_write_to(dem, out);
+        return out.str();
+    } else if (
+        type == "matchgraph-svg-html" || type == "match-graph-svg-html" || type == "matchgraph-html" ||
+        type == "match-graph-html") {
+        std::stringstream out;
+        stim_draw_internal::dem_match_graph_to_svg_diagram_write_to(dem, out);
+        return wrap_svg_as_html_iframe(out.str());
+    } else if (type == "matchgraph-3d" || type == "match-graph-3d") {
+        std::stringstream out;
+        stim_draw_internal::dem_match_graph_to_basic_3d_diagram(dem).to_gltf_scene().to_json().write(out);
+        return out.str();
+    } else if (type == "matchgraph-3d-html" || type == "match-graph-3d-html") {
+        std::stringstream out;
+        stim_draw_internal::dem_match_graph_to_basic_3d_diagram(dem).to_gltf_scene().to_json().write(out);
+        std::stringstream out_html;
+        stim_draw_internal::write_html_viewer_for_gltf_data(out.str(), out_html);
+        return out_html.str();
+    } else {
+        std::stringstream ss;
+        ss << "Unrecognized diagram type: " << type;
+        throw std::invalid_argument(ss.str());
+    }
+}
+
+}  // namespace
+
+std::unique_ptr<CircuitConvertFlowVec> circuit_convert_flow_vec_new() {
+    return std::make_unique<CircuitConvertFlowVec>();
+}
+
+void circuit_convert_flow_vec_push(CircuitConvertFlowVec &vec, const FlowHandle &flow) {
+    vec.items.push_back(flow.value);
+}
+
+size_t circuit_convert_flow_vec_len(const CircuitConvertFlowVec &vec) {
+    return vec.items.size();
+}
+
+std::unique_ptr<FlowHandle> circuit_convert_flow_vec_get(const CircuitConvertFlowVec &vec, size_t index) {
+    if (index >= vec.items.size()) {
+        throw std::out_of_range("flow index out of bounds");
+    }
+    return std::make_unique<FlowHandle>(FlowHandle{vec.items[index]});
+}
+
+std::unique_ptr<CircuitHandle> circuit_convert_inverse(const CircuitHandle &circuit) {
+    return std::make_unique<CircuitHandle>(circuit.circuit.inverse());
+}
+
+std::unique_ptr<TableauHandle> circuit_convert_to_tableau(
+    const CircuitHandle &circuit, bool ignore_noise, bool ignore_measurement, bool ignore_reset) {
+    return std::make_unique<TableauHandle>(
+        TableauHandle{stim::circuit_to_tableau<W>(circuit.circuit, ignore_noise, ignore_measurement, ignore_reset)});
+}
+
+rust::String circuit_convert_to_qasm(
+    const CircuitHandle &circuit, int32_t open_qasm_version, bool skip_dets_and_obs) {
+    std::stringstream out;
+    stim::export_open_qasm(circuit.circuit, out, open_qasm_version, skip_dets_and_obs);
+    return rust::String(out.str());
+}
+
+rust::String circuit_convert_to_quirk_url(const CircuitHandle &circuit) {
+    return rust::String(stim::export_quirk_url(circuit.circuit));
+}
+
+rust::String circuit_convert_to_crumble_url(
+    const CircuitHandle &circuit, bool skip_detectors, rust::Slice<const CircuitConvertCrumbleMark> marks) {
+    std::map<int, std::vector<stim::ExplainedError>> mark_map;
+    for (const auto &m : marks) {
+        stim::CircuitErrorLocation loc;
+        loc.flipped_measurement.measurement_record_index = UINT64_MAX;
+        for (uint32_t raw : m.flipped_pauli_product) {
+            stim::GateTarget t{raw};
+            if (!t.is_pauli_target() || !t.has_qubit_value()) {
+                throw std::invalid_argument("CrumbleMark flipped_pauli_product target must be a Pauli qubit target.");
+            }
+            loc.flipped_pauli_product.push_back(stim::GateTargetWithCoords{t, {}});
+        }
+        for (uint32_t raw : m.measured_observable) {
+            stim::GateTarget t{raw};
+            if (!t.is_pauli_target() || !t.has_qubit_value()) {
+                throw std::invalid_argument("CrumbleMark measured_observable target must be a Pauli qubit target.");
+            }
+            loc.flipped_measurement.measured_observable.push_back(stim::GateTargetWithCoords{t, {}});
+        }
+        for (const auto &sf : m.stack_frames) {
+            loc.stack_frames.push_back(stim::CircuitErrorLocationStackFrame{
+                sf.instruction_offset,
+                sf.iteration_index,
+                0,
+            });
+        }
+        stim::ExplainedError err;
+        err.circuit_error_locations.push_back(std::move(loc));
+        mark_map[m.mark_index].push_back(std::move(err));
+    }
+    return rust::String(stim::export_crumble_url(circuit.circuit, skip_detectors, mark_map));
+}
+
+bool circuit_convert_has_flow(const CircuitHandle &circuit, const FlowHandle &flow, bool unsigned_only) {
+    std::span<const stim::Flow<W>> flows = {&flow.value, 1};
+    if (unsigned_only) {
+        return stim::check_if_circuit_has_unsigned_stabilizer_flows<W>(circuit.circuit, flows)[0];
+    }
+    auto rng = make_rng(0, false);
+    return stim::sample_if_circuit_has_stabilizer_flows<W>(256, rng, circuit.circuit, flows)[0];
+}
+
+bool circuit_convert_has_all_flows(
+    const CircuitHandle &circuit, const CircuitConvertFlowVec &flows, bool unsigned_only) {
+    std::span<const stim::Flow<W>> span = flows.items;
+    std::vector<bool> results;
+    if (unsigned_only) {
+        results = stim::check_if_circuit_has_unsigned_stabilizer_flows<W>(circuit.circuit, span);
+    } else {
+        auto rng = make_rng(0, false);
+        results = stim::sample_if_circuit_has_stabilizer_flows<W>(256, rng, circuit.circuit, span);
+    }
+    for (bool ok : results) {
+        if (!ok) {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::unique_ptr<CircuitConvertFlowVec> circuit_convert_flow_generators(const CircuitHandle &circuit) {
+    auto out = std::make_unique<CircuitConvertFlowVec>();
+    out->items = stim::circuit_flow_generators<W>(circuit.circuit);
+    return out;
+}
+
+rust::Vec<CircuitConvertSolvedFlow> circuit_convert_solve_flow_measurements(
+    const CircuitHandle &circuit, const CircuitConvertFlowVec &flows) {
+    std::span<const stim::Flow<W>> span = flows.items;
+    auto solution = stim::solve_for_flow_measurements<W>(circuit.circuit, span);
+    rust::Vec<CircuitConvertSolvedFlow> out;
+    out.reserve(solution.size());
+    for (const auto &entry : solution) {
+        CircuitConvertSolvedFlow item;
+        item.has_solution = entry.has_value();
+        if (entry.has_value()) {
+            item.measurements.reserve(entry->size());
+            for (int32_t m : *entry) {
+                item.measurements.push_back(m);
+            }
+        }
+        out.push_back(std::move(item));
+    }
+    return out;
+}
+
+std::unique_ptr<CircuitHandle> circuit_convert_time_reversed_for_flows(
+    const CircuitHandle &circuit,
+    const CircuitConvertFlowVec &flows,
+    bool dont_turn_measurements_into_resets,
+    CircuitConvertFlowVec &out_flows) {
+    std::span<const stim::Flow<W>> span = flows.items;
+    auto [inv_circuit, inv_flows] =
+        stim::circuit_inverse_qec<W>(circuit.circuit, span, dont_turn_measurements_into_resets);
+    out_flows.items = std::move(inv_flows);
+    return std::make_unique<CircuitHandle>(std::move(inv_circuit));
+}
+
+rust::String circuit_convert_circuit_diagram(
+    const CircuitHandle &circuit,
+    rust::Str diagram_type,
+    bool has_tick,
+    uint64_t tick_min,
+    uint64_t num_ticks,
+    size_t num_rows,
+    rust::Slice<const CircuitConvertCoordFilter> filter_coords_slice) {
+    if (num_rows > MAX_DIAGRAM_ROWS) {
+        throw std::invalid_argument("rows is too large");
+    }
+    if (has_tick && num_ticks == 0) {
+        throw std::invalid_argument("tick.stop <= tick.start");
+    }
+    if (!has_tick) {
+        tick_min = 0;
+        num_ticks = UINT64_MAX;
+    }
+
+    std::string_view type(diagram_type.data(), diagram_type.size());
+    auto filter_coords = convert_coord_filters(filter_coords_slice);
+
+    if (type == "timeline-text") {
+        if (has_tick) {
+            throw std::invalid_argument("`tick` isn't used with type='timeline-text'");
+        }
+        std::stringstream out;
+        out << stim_draw_internal::DiagramTimelineAsciiDrawer::make_diagram(circuit.circuit);
+        return rust::String(out.str());
+    } else if (type == "timeline-svg" || type == "timeline" || type == "timeline-svg-html" || type == "timeline-html") {
+        std::stringstream out;
+        stim_draw_internal::DiagramTimelineSvgDrawer::make_diagram_write_to(
+            circuit.circuit,
+            out,
+            tick_min,
+            num_ticks,
+            stim_draw_internal::DiagramTimelineSvgDrawerMode::SVG_MODE_TIMELINE,
+            filter_coords);
+        if (type.find("html") != std::string_view::npos) {
+            return rust::String(wrap_svg_as_html_iframe(out.str()));
+        }
+        return rust::String(out.str());
+    } else if (
+        type == "time-slice-svg" || type == "timeslice-svg" || type == "timeslice-html" ||
+        type == "timeslice-svg-html" || type == "time-slice-html" || type == "time-slice-svg-html" ||
+        type == "timeslice" || type == "time-slice") {
+        std::stringstream out;
+        stim_draw_internal::DiagramTimelineSvgDrawer::make_diagram_write_to(
+            circuit.circuit,
+            out,
+            tick_min,
+            num_ticks,
+            stim_draw_internal::DiagramTimelineSvgDrawerMode::SVG_MODE_TIME_SLICE,
+            filter_coords,
+            num_rows);
+        if (type.find("html") != std::string_view::npos) {
+            return rust::String(wrap_svg_as_html_iframe(out.str()));
+        }
+        return rust::String(out.str());
+    } else if (
+        type == "detslice-svg" || type == "detslice" || type == "detslice-html" || type == "detslice-svg-html" ||
+        type == "detector-slice-svg" || type == "detector-slice") {
+        std::stringstream out;
+        stim_draw_internal::DetectorSliceSet::from_circuit_ticks(circuit.circuit, tick_min, num_ticks, filter_coords)
+            .write_svg_diagram_to(out, num_rows);
+        if (type.find("html") != std::string_view::npos) {
+            return rust::String(wrap_svg_as_html_iframe(out.str()));
+        }
+        return rust::String(out.str());
+    } else if (
+        type == "detslice-with-ops" || type == "detslice-with-ops-svg" || type == "detslice-with-ops-html" ||
+        type == "detslice-with-ops-svg-html" || type == "time+detector-slice-svg") {
+        std::stringstream out;
+        stim_draw_internal::DiagramTimelineSvgDrawer::make_diagram_write_to(
+            circuit.circuit,
+            out,
+            tick_min,
+            num_ticks,
+            stim_draw_internal::DiagramTimelineSvgDrawerMode::SVG_MODE_TIME_DETECTOR_SLICE,
+            filter_coords,
+            num_rows);
+        if (type.find("html") != std::string_view::npos) {
+            return rust::String(wrap_svg_as_html_iframe(out.str()));
+        }
+        return rust::String(out.str());
+    } else if (type == "timeline-3d") {
+        std::stringstream out;
+        stim_draw_internal::DiagramTimeline3DDrawer::circuit_to_basic_3d_diagram(circuit.circuit)
+            .to_gltf_scene()
+            .to_json()
+            .write(out);
+        return rust::String(out.str());
+    } else if (type == "timeline-3d-html") {
+        std::stringstream out;
+        stim_draw_internal::DiagramTimeline3DDrawer::circuit_to_basic_3d_diagram(circuit.circuit)
+            .to_gltf_scene()
+            .to_json()
+            .write(out);
+        std::stringstream out_html;
+        stim_draw_internal::write_html_viewer_for_gltf_data(out.str(), out_html);
+        return rust::String(out_html.str());
+    } else if (type == "detslice-text" || type == "detector-slice-text") {
+        std::stringstream out;
+        stim_draw_internal::DetectorSliceSet::from_circuit_ticks(circuit.circuit, tick_min, num_ticks, filter_coords)
+            .write_text_diagram_to(out);
+        return rust::String(out.str());
+    } else if (type == "interactive" || type == "interactive-html") {
+        std::stringstream out;
+        stim_draw_internal::write_crumble_html_with_preloaded_circuit(circuit.circuit, out);
+        return rust::String(out.str());
+    } else if (
+        type == "match-graph-svg" || type == "matchgraph-svg" || type == "matchgraph-svg-html" ||
+        type == "matchgraph-html" || type == "match-graph-svg-html" || type == "match-graph-html" ||
+        type == "match-graph-3d" || type == "matchgraph-3d" || type == "match-graph-3d-html" ||
+        type == "matchgraph-3d-html") {
+        stim::DetectorErrorModel dem;
+        try {
+            dem = stim::ErrorAnalyzer::circuit_to_detector_error_model(circuit.circuit, true, true, false, 1, false, false);
+        } catch (const std::invalid_argument &) {
+            dem = stim::ErrorAnalyzer::circuit_to_detector_error_model(circuit.circuit, false, true, false, 1, false, false);
+        }
+        return rust::String(render_dem_diagram(dem, type));
+    } else {
+        std::stringstream ss;
+        ss << "Unrecognized diagram type: '" << type << "'";
+        throw std::invalid_argument(ss.str());
+    }
+}
+
+rust::String circuit_convert_dem_diagram(const DetectorErrorModelHandle &dem, rust::Str diagram_type) {
+    std::string_view type(diagram_type.data(), diagram_type.size());
+    return rust::String(render_dem_diagram(dem.dem, type));
+}
 
 }  // namespace stimrs
