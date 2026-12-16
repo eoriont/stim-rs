@@ -1,0 +1,61 @@
+CompiledDemSampler.sample	CompiledDemSampler::sample
+CompiledDemSampler.sample_write	CompiledDemSampler::sample_write
+DemInstruction.__eq__	DemInstruction: PartialEq
+DemInstruction.__init__	DemInstruction::new
+DemInstruction.__ne__	DemInstruction: PartialEq
+DemInstruction.__repr__	DemInstruction: Debug
+DemInstruction.__str__	DemInstruction: Display
+DemInstruction.args_copy	DemInstruction::args_copy
+DemInstruction.tag	DemInstruction::tag
+DemInstruction.target_groups	DemInstruction::target_groups
+DemInstruction.targets_copy	DemInstruction::targets_copy
+DemInstruction.type	DemInstruction::instruction_type
+DemRepeatBlock.__eq__	DemRepeatBlock: PartialEq
+DemRepeatBlock.__init__	DemRepeatBlock::new
+DemRepeatBlock.__ne__	DemRepeatBlock: PartialEq
+DemRepeatBlock.__repr__	DemRepeatBlock: Debug
+DemRepeatBlock.body_copy	DemRepeatBlock::body_copy
+DemRepeatBlock.repeat_count	DemRepeatBlock::repeat_count
+DemRepeatBlock.type	DemRepeatBlock::instruction_type
+DemTarget.__eq__	DemTarget: PartialEq
+DemTarget.__init__	DemTarget: FromStr
+DemTarget.__ne__	DemTarget: PartialEq
+DemTarget.__repr__	DemTarget: Debug
+DemTarget.__str__	DemTarget: Display
+DemTarget.is_logical_observable_id	DemTarget::is_logical_observable_id
+DemTarget.is_relative_detector_id	DemTarget::is_relative_detector_id
+DemTarget.is_separator	DemTarget::is_separator
+DemTarget.logical_observable_id	DemTarget::logical_observable_id
+DemTarget.relative_detector_id	DemTarget::relative_detector_id
+DemTarget.separator	DemTarget::separator
+DemTarget.val	DemTarget::val
+DetectorErrorModel.__add__	DetectorErrorModel: Add
+DetectorErrorModel.__eq__	DetectorErrorModel: PartialEq
+DetectorErrorModel.__getitem__	DetectorErrorModel::get
+DetectorErrorModel.__iadd__	DetectorErrorModel: AddAssign
+DetectorErrorModel.__imul__	DetectorErrorModel: MulAssign
+DetectorErrorModel.__init__	DetectorErrorModel::new
+DetectorErrorModel.__len__	DetectorErrorModel::len
+DetectorErrorModel.__mul__	DetectorErrorModel: Mul
+DetectorErrorModel.__ne__	DetectorErrorModel: PartialEq
+DetectorErrorModel.__repr__	DetectorErrorModel: Debug
+DetectorErrorModel.__rmul__	u64: Mul
+DetectorErrorModel.__str__	DetectorErrorModel: Display
+DetectorErrorModel.append	DetectorErrorModel::append
+DetectorErrorModel.approx_equals	DetectorErrorModel::approx_equals
+DetectorErrorModel.clear	DetectorErrorModel::clear
+DetectorErrorModel.compile_sampler	DetectorErrorModel::compile_sampler
+DetectorErrorModel.copy	DetectorErrorModel::copy
+DetectorErrorModel.flattened	DetectorErrorModel::flattened
+DetectorErrorModel.from_file	DetectorErrorModel::from_file
+DetectorErrorModel.get_detector_coordinates	DetectorErrorModel::get_detector_coordinates
+DetectorErrorModel.num_detectors	DetectorErrorModel::num_detectors
+DetectorErrorModel.num_errors	DetectorErrorModel::num_errors
+DetectorErrorModel.num_observables	DetectorErrorModel::num_observables
+DetectorErrorModel.rounded	DetectorErrorModel::rounded
+DetectorErrorModel.shortest_graphlike_error	DetectorErrorModel::shortest_graphlike_error
+DetectorErrorModel.to_file	DetectorErrorModel::to_file
+DetectorErrorModel.without_tags	DetectorErrorModel::without_tags
+target_logical_observable_id	target_logical_observable_id
+target_relative_detector_id	target_relative_detector_id
+target_separator	target_separator
