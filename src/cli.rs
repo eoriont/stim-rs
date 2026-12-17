@@ -10,7 +10,8 @@ use crate::StimError;
 /// # Known upstream crash
 /// This runs Stim's own command line code. As in official Stim, `diagram` with a slice type such as
 /// `timeslice-svg` and a `--tick` range that contains nothing to draw divides by zero, which kills
-/// the process. [`Circuit::diagram`](crate::Circuit::diagram) returns an error for the same input.
+/// the process. So does a timeline of a circuit that has detectors but no qubits.
+/// [`Circuit::diagram`](crate::Circuit::diagram) returns an error for these inputs.
 ///
 /// # Examples
 /// ```

@@ -305,6 +305,29 @@ static void check_slice_diagram_ticks(const stim::Circuit &circuit, uint64_t tic
     }
 }
 
+constexpr uint64_t MAX_DIAGRAM_BLANK_TICKS = 10000;
+
+static bool has_annotation_drawn_on_a_qubit(const stim::Circuit &circuit) {
+    for (const auto &op : circuit.operations) {
+        if (op.gate_type == stim::GateType::DETECTOR || op.gate_type == stim::GateType::OBSERVABLE_INCLUDE) {
+            return true;
+        }
+        if (op.gate_type == stim::GateType::REPEAT &&
+            has_annotation_drawn_on_a_qubit(op.repeat_block_body(circuit))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Upstream's timeline drawers place detectors and observables on a qubit's line, defaulting to qubit
+// 0 without checking that it exists. With no qubits that is an out of bounds write (python crashes).
+static void check_timeline_has_a_qubit(const stim::Circuit &circuit) {
+    if (circuit.count_qubits() == 0 && has_annotation_drawn_on_a_qubit(circuit)) {
+        throw std::invalid_argument("Can't draw a timeline of detectors or observables in a circuit with no qubits.");
+    }
+}
+
 rust::String circuit_convert_circuit_diagram(
     const CircuitHandle &circuit,
     rust::Str diagram_type,
@@ -324,10 +347,11 @@ rust::String circuit_convert_circuit_diagram(
         num_ticks = UINT64_MAX;
     } else {
         // Upstream clamps the tick count with `count_ticks() - start + 1`, which wraps when `start`
-        // is past the end of the circuit and leaves a huge range (an effectively endless diagram).
-        uint64_t circuit_ticks = circuit.circuit.count_ticks();
-        uint64_t available = tick_min <= circuit_ticks + 1 ? circuit_ticks + 2 - tick_min : 1;
-        num_ticks = std::min(num_ticks, available);
+        // is past the end of the circuit. The requested count is then used as is, drawing blank
+        // slices. Keep that behavior, but refuse counts that would amount to an endless diagram.
+        if (tick_min > circuit.circuit.count_ticks() && num_ticks > MAX_DIAGRAM_BLANK_TICKS) {
+            throw std::invalid_argument("The requested tick range extends too far past the end of the circuit.");
+        }
     }
 
     std::string_view type(diagram_type.data(), diagram_type.size());
@@ -337,10 +361,12 @@ rust::String circuit_convert_circuit_diagram(
         if (has_tick) {
             throw std::invalid_argument("`tick` isn't used with type='timeline-text'");
         }
+        check_timeline_has_a_qubit(circuit.circuit);
         std::stringstream out;
         out << stim_draw_internal::DiagramTimelineAsciiDrawer::make_diagram(circuit.circuit);
         return rust::String(out.str());
     } else if (type == "timeline-svg" || type == "timeline" || type == "timeline-svg-html" || type == "timeline-html") {
+        check_timeline_has_a_qubit(circuit.circuit);
         std::stringstream out;
         stim_draw_internal::DiagramTimelineSvgDrawer::make_diagram_write_to(
             circuit.circuit,
