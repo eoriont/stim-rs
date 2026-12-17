@@ -174,6 +174,11 @@ std::unique_ptr<TableauHandle> circuit_convert_to_tableau(
 
 rust::String circuit_convert_to_qasm(
     const CircuitHandle &circuit, int32_t open_qasm_version, bool skip_dets_and_obs) {
+    if (!skip_dets_and_obs) {
+        guard::check_annotation_lookbacks(circuit.circuit);
+        guard::check_observable_indices(circuit.circuit);
+        guard::check_reference_sample(circuit.circuit);
+    }
     std::stringstream out;
     stim::export_open_qasm(circuit.circuit, out, open_qasm_version, skip_dets_and_obs);
     return rust::String(out.str());
@@ -253,11 +258,79 @@ std::unique_ptr<CircuitConvertFlowVec> circuit_convert_flow_generators(const Cir
     return out;
 }
 
+// Same algorithm as upstream `stim::solve_for_flow_measurements`, with two fixes:
+// - Upstream sizes `imag_bits` by qubit count but indexes it by table row, so many flows (or a circuit
+//   with many qubits) read and write out of bounds. Here it has one bit per row.
+// - Upstream checks `imag_bits[k]` for flow k, but that flow is row `num_circuit_flows + k`. An unsolvable
+//   flow could therefore make a later, solvable flow come back without a solution.
+static std::vector<std::optional<std::vector<int32_t>>> solve_flow_measurements_fixed(
+    const stim::Circuit &circuit, std::span<const stim::Flow<W>> flows) {
+    size_t num_flow_qubits = 0;
+    for (const auto &flow : flows) {
+        num_flow_qubits = std::max({num_flow_qubits, flow.input.num_qubits, flow.output.num_qubits});
+        if (flow.input.ref().has_no_pauli_terms() && flow.output.ref().has_no_pauli_terms()) {
+            throw std::invalid_argument(
+                "Given a 1 -> 1 flow (empty input, empty output). "
+                "Only solving non-empty flows is supported by this method.");
+        }
+    }
+
+    auto solver = stim::CircuitFlowGeneratorSolver<W>::solver_with_circuit_generators(circuit, num_flow_qubits);
+    size_t num_circuit_flows = solver.table.size();
+    solver.imag_bits = stim::simd_bits<W>(num_circuit_flows + flows.size());
+    for (const auto &flow : flows) {
+        auto &dst = solver.add_row();
+        dst.input.xs.word_range_ref(0, flow.input.xs.num_simd_words) = flow.input.xs;
+        dst.input.zs.word_range_ref(0, flow.input.zs.num_simd_words) = flow.input.zs;
+        dst.output.xs.word_range_ref(0, flow.output.xs.num_simd_words) = flow.output.xs;
+        dst.output.zs.word_range_ref(0, flow.output.zs.num_simd_words) = flow.output.zs;
+    }
+
+    size_t num_eliminated = 0;
+    solver.eliminate_input_xz_terms(num_eliminated, num_circuit_flows);
+    solver.eliminate_output_xz_terms(num_eliminated, num_circuit_flows);
+
+    // Greedily shrink the measurement sets using the circuit's purely-measurement identities.
+    for (size_t k = num_eliminated; k < num_circuit_flows; k++) {
+        if (!solver.table[k].input.ref().has_no_pauli_terms() || !solver.table[k].output.ref().has_no_pauli_terms()) {
+            continue;
+        }
+        const auto &src = solver.table[k].measurements;
+        for (size_t k2 = num_circuit_flows; k2 < solver.table.size(); k2++) {
+            auto &dst = solver.table[k2].measurements;
+            if (dst.size() >= src.size() * 2) {
+                continue;
+            }
+            auto &buf = solver.buf_for_xor_merge;
+            buf.resize(std::max(buf.size(), src.size() + dst.size() + 1));
+            const int32_t *end =
+                stim::xor_merge_sort(stim::SpanRef<const int32_t>(dst), stim::SpanRef<const int32_t>(src), buf.data());
+            size_t n = end - buf.data();
+            if (n < dst.size()) {
+                dst.assign(buf.data(), buf.data() + n);
+            }
+        }
+    }
+
+    std::vector<std::optional<std::vector<int32_t>>> result;
+    result.reserve(flows.size());
+    for (size_t row = num_circuit_flows; row < solver.table.size(); row++) {
+        auto &solved = solver.table[row];
+        if (solver.imag_bits[row] || !solved.input.ref().has_no_pauli_terms() ||
+            !solved.output.ref().has_no_pauli_terms()) {
+            result.push_back(std::nullopt);
+        } else {
+            result.emplace_back(std::move(solved.measurements));
+        }
+    }
+    return result;
+}
+
 rust::Vec<CircuitConvertSolvedFlow> circuit_convert_solve_flow_measurements(
     const CircuitHandle &circuit, const CircuitConvertFlowVec &flows) {
     guard::check_observable_indices(circuit.circuit);
     std::span<const stim::Flow<W>> span = flows.items;
-    auto solution = stim::solve_for_flow_measurements<W>(circuit.circuit, span);
+    auto solution = solve_flow_measurements_fixed(circuit.circuit, span);
     rust::Vec<CircuitConvertSolvedFlow> out;
     out.reserve(solution.size());
     for (const auto &entry : solution) {

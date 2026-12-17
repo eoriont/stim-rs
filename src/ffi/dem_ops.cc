@@ -851,6 +851,7 @@ void dem_ops_sampler_sample_write(
     }
     if (has_replay_err_in) {
         check_valid_path(to_sv(replay_err_in_file), "replay_err_in_file");
+        guard::check_hits_file(to_sv(replay_err_in_file), replay_fmt, handle.sampler.num_errors, shots);
     }
 
     stim::RaiiFile fd = has_det_out ? stim::RaiiFile(to_sv(det_out_file), "wb") : stim::RaiiFile(nullptr);

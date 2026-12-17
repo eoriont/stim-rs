@@ -71,7 +71,10 @@ def _flow_eq(f1, f2):
 
 
 def _solve_flow_measurements(circ_text, flows_nl):
-    res = stim.Circuit(circ_text).solve_flow_measurements(parse_flows(flows_nl))
+    # One at a time, because python gives wrong answers for some batches (see INTENDED.md).
+    c = stim.Circuit(circ_text)
+    flows = parse_flows(flows_nl)
+    res = [c.solve_flow_measurements([flow])[0] for flow in flows]
     return L("None" if x is None else ints(x) for x in res)
 
 

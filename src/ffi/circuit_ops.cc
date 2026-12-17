@@ -405,6 +405,7 @@ rust::Vec<CircuitOpsCoordEntry> circuit_ops_get_final_qubit_coordinates(
 }
 
 CircuitOpsSignsRaw circuit_ops_reference_signs(const CircuitHandle &circuit, bool bit_packed) {
+    guard::check_reference_sample(circuit.circuit);
     stim::simd_bits<W> ref =
         stim::TableauSimulator<W>::reference_sample_circuit(circuit.circuit);
     uint64_t num_det_u64 = circuit.circuit.count_detectors();

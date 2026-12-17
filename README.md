@@ -89,14 +89,14 @@ All 28 classes and module-level functions from `stim/doc/stim.pyi` are mapped be
 | `CircuitRepeatBlock` | `CircuitRepeatBlock` | `new`, `repeat_count`, `body_copy`, `tag` |
 | `PauliString` | `PauliString` | `FromStr`, `from_text`, `from_paulis`, `PauliSign`, `*`, `+`, `commutes`, `after`, `before`, `to_tableau`, `iter_all` |
 | `PauliStringIterator` | `PauliStringIterator` | Implements `Iterator<Item = PauliString>` |
-| `Flow` | `Flow` | `new`, `FromStr`, `input_copy`, `output_copy`, `measurements_copy`, `observables_copy` |
+| `Flow` | `Flow` | `new`, `FromStr`, `input_copy`, `output_copy`, `measurements_copy`, `included_observables_copy` |
 | `Tableau` | `Tableau` | `new`, `from_named_gate`, `from_circuit`, `from_stabilizers`, `random`, `then`, `call`, `inverse`, `pow`, `to_circuit`, `to_stabilizers`, `to_numpy` |
 | `TableauIterator` | `TableauIterator` | Implements `Iterator<Item = Tableau>` and `Clone` |
 | `TableauSimulator` | `TableauSimulator` | `new`, gate methods (`h`, `cnot`, `s`, ...), `do_circuit`, `do_tableau`, `do_pauli_string`, `measure`, `measure_observable`, `peek_bloch`, `canonical_stabilizers`, `state_vector` |
 | `FlipSimulator` | `FlipSimulator` | `new`, `do_circuit`, `broadcast_pauli_errors`, `generate_bernoulli_samples_bit_packed`, `to_bit_tables`, `peek_pauli_flips`, `clear` |
-| `GateData` | `GateData` | `new`, `gate_data()` map, `is_unitary`, `is_noisy_gate`, `tableau`, `flows`, `unitary`, `aliases` |
+| `GateData` | `GateData` | `gate_data(name)`, `all_gate_data()` map, `is_unitary`, `is_noisy_gate`, `tableau`, `flows`, `unitary_matrix`, `aliases` |
 | `GateTarget` | `GateTarget` | `new`, `qubit`, `x`, `y`, `z`, `rec`, `sweep_bit`, `combiner`, `is_*` predicates |
-| `CliffordString` | `CliffordString` | `new`, `from_text`, `from_pauli_string`, `random`, `then`, `inverse`, `to_tableau` |
+| `CliffordString` | `CliffordString` | `new`, `from_text`, `from_pauli_string`, `from_circuit`, `random`, `*`, `pow`, `x_outputs`, `z_outputs` |
 | `DetectorErrorModel` | `DetectorErrorModel` | `new`, `from_text`, `from_file`, `from_circuit`, `append`, `flattened`, `rounded`, `diagram`, `shortest_graphlike_error`, `compile_sampler` |
 | `DemInstruction` | `DemInstruction` | `new`, `kind`, `args_copy`, `targets_copy`, `tag`, `separated_target_groups` |
 | `DemRepeatBlock` | `DemRepeatBlock` | `new`, `repeat_count`, `body_copy`, `tag` |
@@ -152,4 +152,6 @@ See [benches/compare.md](benches/compare.md) for measurements comparing `stim-rs
 
 - **Coverage**: `0.2.0` maps 435 of 438 public symbols from `stim/doc/stim.pyi`. The 3 unmapped entries are `PauliString.__pos__` (Rust has no unary `+`) and two deprecated `Circuit` aliases (`append_operation`, `flattened_operations`).
 - **Stability**: pre-`1.0`. Existing `0.1.0` public names remain supported, but newer `0.2.0` Rust-side option structs and helper signatures may still evolve before `1.0`.
-- **Platforms**: tested on Linux `x86_64` at 64-, 128-, and 256-bit SIMD widths. macOS is in the CI workflow but has not been tested yet. Windows/MSVC link paths are present in `build.rs` but are not regularly tested.
+- **Platforms**: tested on Linux `x86_64` at 64-, 128-, and 256-bit SIMD widths. macOS is in the CI workflow but has not been tested yet. Windows/MSVC does not work yet: the C++ shim uses `__int128`, which MSVC lacks.
+- **Rust version**: 1.81 or newer. Cargo before 1.84 ignores dependencies' minimum Rust versions, so on 1.81 to 1.83 you may need `cargo update -p indexmap --precise 2.11.4`.
+- **Crash safety**: the API returns errors for inputs that make Stim itself crash or corrupt memory, as far as they are known. The exception is `stim_rs::main`, which runs Stim's own command line unguarded. See its documentation.

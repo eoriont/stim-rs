@@ -202,6 +202,7 @@ rust::String circuit_to_string(const CircuitHandle &circuit) {
 
 rust::Vec<uint8_t> circuit_reference_sample(const CircuitHandle &circuit, bool bit_packed) {
     return handle_errors([&]() {
+        guard::check_reference_sample(circuit.circuit);
         auto ref = TableauSimulator<stim::MAX_BITWORD_WIDTH>::reference_sample_circuit(circuit.circuit);
         return copy_bits_to_vec(ref, circuit.circuit.count_measurements(), bit_packed);
     });
@@ -408,6 +409,9 @@ std::unique_ptr<CircuitHandle> circuit_surface_code(
 std::unique_ptr<SamplerHandle> sampler_create(
     const CircuitHandle &circuit, bool skip_reference_sample, uint64_t seed, bool use_seed) {
     return handle_errors([&]() {
+        if (!skip_reference_sample) {
+            guard::check_reference_sample(circuit.circuit);
+        }
         guard::check_bits(circuit.circuit.count_measurements(), "A reference sample of this many measurements");
         stim::simd_bits<stim::MAX_BITWORD_WIDTH> reference =
             skip_reference_sample ? stim::simd_bits<stim::MAX_BITWORD_WIDTH>(circuit.circuit.count_measurements())
@@ -536,8 +540,19 @@ size_t clifford_string_len(const CliffordStringHandle &c) {
 }
 
 std::unique_ptr<FlowHandle> flow_from_text(rust::Str text) {
-    return std::make_unique<FlowHandle>(
-        FlowHandle{stim::Flow<W>::from_str(std::string_view(text.data(), text.size()))});
+    // A NUL-terminated copy, because upstream reads one character past a lone trailing '-'.
+    std::string copy(text.data(), text.size());
+    // Check the Pauli terms only. The indices in rec[...] and obs[...] have a larger range.
+    std::string paulis = copy;
+    bool in_bracket = false;
+    for (char &c : paulis) {
+        in_bracket = c == '[' || (in_bracket && c != ']');
+        if (in_bracket) {
+            c = ' ';
+        }
+    }
+    guard::check_sparse_pauli_text(paulis.data(), paulis.size());
+    return std::make_unique<FlowHandle>(FlowHandle{stim::Flow<W>::from_str(copy)});
 }
 std::unique_ptr<FlowHandle> flow_clone(const FlowHandle &f) {
     return std::make_unique<FlowHandle>(f);
@@ -554,9 +569,15 @@ rust::String flow_str(const FlowHandle &f) {
 // ---------------------------------------------------------------------------------------------
 // Size and nesting guards (declared in stim_rs/guard.h).
 
+#include <filesystem>
+
+#include "stim/io/raii_file.h"
 #if defined(__unix__) || defined(__APPLE__)
 #include <sys/resource.h>
 #include <unistd.h>
+#endif
+#if defined(__APPLE__)
+#include <sys/sysctl.h>
 #endif
 
 namespace stimrs {
@@ -583,6 +604,19 @@ uint64_t read_cgroup_limit(const std::string &path) {
     return (uint64_t)v;
 }
 
+/// The smallest limit set by a cgroup or any of its ancestors.
+uint64_t read_cgroup_limits(const std::string &mount, std::string path, const std::string &file) {
+    uint64_t limit = UINT64_MAX;
+    while (true) {
+        limit = std::min(limit, read_cgroup_limit(mount + path + file));
+        size_t slash = path.rfind('/');
+        if (slash == std::string::npos) {
+            return limit;
+        }
+        path.resize(slash);
+    }
+}
+
 /// The memory limit of this process's cgroup (v1 or v2), e.g. a Slurm job's --mem.
 uint64_t cgroup_memory_limit() {
     uint64_t limit = UINT64_MAX;
@@ -604,9 +638,9 @@ uint64_t cgroup_memory_limit() {
         std::string_view controllers = entry.substr(c1 + 1, c2 - c1 - 1);
         std::string cgroup_path(entry.substr(c2 + 1));
         if (controllers == "memory") {
-            limit = std::min(limit, read_cgroup_limit("/sys/fs/cgroup/memory" + cgroup_path + "/memory.limit_in_bytes"));
+            limit = std::min(limit, read_cgroup_limits("/sys/fs/cgroup/memory", cgroup_path, "/memory.limit_in_bytes"));
         } else if (controllers.empty()) {
-            limit = std::min(limit, read_cgroup_limit("/sys/fs/cgroup" + cgroup_path + "/memory.max"));
+            limit = std::min(limit, read_cgroup_limits("/sys/fs/cgroup", cgroup_path, "/memory.max"));
         }
     }
     std::fclose(f);
@@ -617,11 +651,19 @@ uint64_t cgroup_memory_limit() {
 uint64_t compute_max_buffer_bytes() {
     uint64_t limit = uint64_t{1} << 40;
 #if defined(__unix__) || defined(__APPLE__)
+#if defined(__APPLE__)
+    uint64_t mem = 0;
+    size_t mem_size = sizeof(mem);
+    if (sysctlbyname("hw.memsize", &mem, &mem_size, nullptr, 0) == 0 && mem > 0) {
+        limit = mem;
+    }
+#elif defined(_SC_PHYS_PAGES)
     long pages = sysconf(_SC_PHYS_PAGES);
     long page_size = sysconf(_SC_PAGESIZE);
     if (pages > 0 && page_size > 0) {
         limit = sat_mul((uint64_t)pages, (uint64_t)page_size);
     }
+#endif
     for (int resource : {RLIMIT_AS, RLIMIT_DATA}) {
         struct rlimit rl;
         if (getrlimit(resource, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY && (uint64_t)rl.rlim_cur < limit) {
@@ -672,6 +714,69 @@ void check_sparse_pauli_text(const char *data, size_t size) {
             cur = 0;
             in_digits = false;
         }
+    }
+}
+
+void check_reference_sample(const stim::Circuit &circuit) {
+    check_tableau(circuit.count_qubits(), "A reference sample of this many qubits");
+    check_bits(circuit.count_measurements(), "A reference sample of this many measurements");
+}
+
+static void scan_annotation_lookbacks(const stim::Circuit &circuit, uint64_t measured) {
+    for (const auto &op : circuit.operations) {
+        if (op.gate_type == stim::GateType::REPEAT) {
+            // Later iterations have strictly more measurements behind them, so the first is the worst case.
+            const auto &body = op.repeat_block_body(circuit);
+            scan_annotation_lookbacks(body, measured);
+            measured = sat_add(measured, sat_mul(body.count_measurements(), op.repeat_block_rep_count()));
+            continue;
+        }
+        if (op.gate_type == stim::GateType::DETECTOR || op.gate_type == stim::GateType::OBSERVABLE_INCLUDE) {
+            for (const auto &t : op.targets) {
+                if (t.is_measurement_record_target() && (t.qubit_value() == 0 || t.qubit_value() > measured)) {
+                    throw std::invalid_argument("Referred to a measurement record before the beginning of time.");
+                }
+            }
+        }
+        measured = sat_add(measured, op.count_measurement_results());
+    }
+}
+
+void check_annotation_lookbacks(const stim::Circuit &circuit) {
+    scan_annotation_lookbacks(circuit, 0);
+}
+
+void check_hits_file(std::string_view path, stim::SampleFormat format, uint64_t bits_per_record, uint64_t max_records) {
+    if (format != stim::SampleFormat::SAMPLE_FORMAT_HITS) {
+        return;
+    }
+    std::error_code ec;
+    std::filesystem::path p{std::string(path)};
+    if (std::filesystem::exists(p, ec) && !std::filesystem::is_regular_file(p, ec)) {
+        throw std::invalid_argument("Reading 'hits' data requires a regular file: '" + std::string(path) + "'");
+    }
+    stim::RaiiFile f(path, "rb");
+    uint64_t value = 0;
+    uint64_t line = 0;
+    bool in_digits = false;
+    while (line < max_records) {
+        int c = getc(f.f);
+        if (c >= '0' && c <= '9') {
+            value = sat_add(sat_mul(value, 10), (uint64_t)(c - '0'));
+            in_digits = true;
+            continue;
+        }
+        if (in_digits && value >= bits_per_record) {
+            throw std::invalid_argument(
+                "hit index " + std::to_string(value) + " is too large. Expected less than " +
+                std::to_string(bits_per_record) + ".");
+        }
+        value = 0;
+        in_digits = false;
+        if (c == EOF) {
+            return;
+        }
+        line += c == '\n';
     }
 }
 

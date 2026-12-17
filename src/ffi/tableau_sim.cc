@@ -210,6 +210,7 @@ void tableau_sim_do_circuit(TableauSimulatorHandle &sim, const CircuitHandle &ci
 
 void tableau_sim_do_circuit_repeated(
     TableauSimulatorHandle &sim, const CircuitHandle &circuit, uint64_t repetitions) {
+    check_observable_size(sim.sim, circuit.circuit.count_qubits());
     sim.sim.safe_do_circuit(circuit.circuit, repetitions);
 }
 

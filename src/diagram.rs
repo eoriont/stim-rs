@@ -214,12 +214,12 @@ impl FromStr for CoordFilter {
         }
         if let Some(rest) = s.strip_prefix('D') {
             if let Ok(id) = rest.parse::<u64>() {
-                return Ok(CoordFilter::detector(id));
+                return Ok(CoordFilter::Target(DemTarget::relative_detector_id(id)?));
             }
         }
         if let Some(rest) = s.strip_prefix('L') {
             if let Ok(id) = rest.parse::<u64>() {
-                return Ok(CoordFilter::observable(id));
+                return Ok(CoordFilter::Target(DemTarget::logical_observable_id(id)?));
             }
         }
         let mut coords = Vec::new();

@@ -17,6 +17,9 @@ use crate::StimError;
 /// circuit that gives a qubit coordinates more than once inside a `REPEAT` block without shifting
 /// enough coordinates. The corresponding [`Circuit`](crate::Circuit) methods return an error.
 ///
+/// `m2d` and `sample_dem --replay_err_in` write out of bounds if given a `hits` file that contains an
+/// index which is too large. Only pass `hits` files that you trust. The corresponding methods check.
+///
 /// # Examples
 /// ```
 /// use stim_rs::*;

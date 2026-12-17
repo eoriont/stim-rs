@@ -35,45 +35,45 @@ All 24 `(workload, d)` pairs at `W=128` matched Python's popcount/error-count ch
 
 | `d` (`rounds`) | Python `W=128` | Rust `W=128` (`Rs/Py`) | Rust `W=256` (`Rs/Py`) | `W=128` checksum |
 |---:|---:|---:|---:|---:|
-| 5 | 0.673 ms | 0.783 ms (1.16×) | 0.457 ms (0.68×) | 441,771 (exact) |
-| 9 | 3.344 ms | 4.116 ms (1.23×) | 2.327 ms (0.70×) | 2,388,633 (exact) |
-| 13 | 10.073 ms | 12.036 ms (1.19×) | 7.272 ms (0.72×) | 7,084,347 (exact) |
-| 17 | 24.856 ms | 27.822 ms (1.12×) | 16.739 ms (0.67×) | 15,920,371 (exact) |
-| 21 | 46.944 ms | 53.765 ms (1.15×) | 34.251 ms (0.73×) | 30,294,214 (exact) |
-| 25 | 79.750 ms | 92.879 ms (1.16×) | 59.495 ms (0.75×) | 51,887,049 (exact) |
+| 5 | 0.668 ms | 0.791 ms (1.18×) | 0.460 ms (0.69×) | 441,771 (exact) |
+| 9 | 3.286 ms | 4.221 ms (1.28×) | 2.410 ms (0.73×) | 2,388,633 (exact) |
+| 13 | 10.454 ms | 12.094 ms (1.16×) | 7.348 ms (0.70×) | 7,084,347 (exact) |
+| 17 | 25.532 ms | 29.430 ms (1.15×) | 17.452 ms (0.68×) | 15,920,371 (exact) |
+| 21 | 47.306 ms | 55.141 ms (1.17×) | 33.350 ms (0.70×) | 30,294,214 (exact) |
+| 25 | 80.535 ms | 94.239 ms (1.17×) | 59.873 ms (0.74×) | 51,887,049 (exact) |
 
 #### Detection sampling (`10,000` shots, bit-packed, separate observables)
 
 | `d` (`rounds`) | Python `W=128` | Rust `W=128` (`Rs/Py`) | Rust `W=256` (`Rs/Py`) | `W=128` checksum |
 |---:|---:|---:|---:|---:|
-| 5 | 0.590 ms | 0.807 ms (1.37×) | 0.481 ms (0.81×) | 18,236 (exact) |
-| 9 | 3.148 ms | 4.065 ms (1.29×) | 2.378 ms (0.76×) | 121,337 (exact) |
-| 13 | 9.782 ms | 12.026 ms (1.23×) | 7.389 ms (0.76×) | 383,207 (exact) |
-| 17 | 23.169 ms | 27.926 ms (1.21×) | 17.523 ms (0.76×) | 878,094 (exact) |
-| 21 | 45.971 ms | 54.692 ms (1.19×) | 34.971 ms (0.76×) | 1,680,123 (exact) |
-| 25 | 78.389 ms | 93.239 ms (1.19×) | 59.934 ms (0.76×) | 2,860,150 (exact) |
+| 5 | 0.590 ms | 0.830 ms (1.41×) | 0.484 ms (0.82×) | 18,236 (exact) |
+| 9 | 3.450 ms | 4.327 ms (1.25×) | 2.380 ms (0.69×) | 121,337 (exact) |
+| 13 | 10.646 ms | 12.285 ms (1.15×) | 7.459 ms (0.70×) | 383,207 (exact) |
+| 17 | 26.110 ms | 29.435 ms (1.13×) | 17.536 ms (0.67×) | 878,094 (exact) |
+| 21 | 45.908 ms | 54.793 ms (1.19×) | 34.795 ms (0.76×) | 1,680,123 (exact) |
+| 25 | 79.441 ms | 94.363 ms (1.19×) | 60.374 ms (0.76×) | 2,860,150 (exact) |
 
 #### DEM sampling (`10,000` shots, bit-packed)
 
 | `d` (`rounds`) | Python `W=128` | Rust `W=128` (`Rs/Py`) | Rust `W=256` (`Rs/Py`) | `W=128` checksum |
 |---:|---:|---:|---:|---:|
-| 5 | 0.722 ms | 0.777 ms (1.08×) | 0.591 ms (0.82×) | 18,388 (exact) |
-| 9 | 4.758 ms | 4.917 ms (1.03×) | 4.072 ms (0.86×) | 121,740 (exact) |
-| 13 | 16.095 ms | 16.396 ms (1.02×) | 13.792 ms (0.86×) | 381,816 (exact) |
-| 17 | 37.905 ms | 38.320 ms (1.01×) | 32.781 ms (0.86×) | 875,490 (exact) |
-| 21 | 72.084 ms | 73.421 ms (1.02×) | 63.249 ms (0.88×) | 1,679,372 (exact) |
-| 25 | 124.737 ms | 126.154 ms (1.01×) | 109.009 ms (0.87×) | 2,860,888 (exact) |
+| 5 | 0.719 ms | 0.766 ms (1.07×) | 0.600 ms (0.84×) | 18,388 (exact) |
+| 9 | 4.807 ms | 4.935 ms (1.03×) | 4.005 ms (0.83×) | 121,740 (exact) |
+| 13 | 16.138 ms | 16.255 ms (1.01×) | 13.968 ms (0.87×) | 381,816 (exact) |
+| 17 | 38.580 ms | 38.636 ms (1.00×) | 32.018 ms (0.83×) | 875,490 (exact) |
+| 21 | 72.527 ms | 73.779 ms (1.02×) | 63.140 ms (0.87×) | 1,679,372 (exact) |
+| 25 | 126.370 ms | 126.814 ms (1.00×) | 108.227 ms (0.86×) | 2,860,888 (exact) |
 
 #### DEM extraction (`decompose_errors = true`)
 
 | `d` (`rounds`) | Python `W=128` | Rust `W=128` (`Rs/Py`) | Rust `W=256` (`Rs/Py`) | `num_errors` |
 |---:|---:|---:|---:|---:|
-| 5 | 5.402 ms | 4.672 ms (0.86×) | 4.648 ms (0.86×) | 1,953 (exact) |
-| 9 | 19.670 ms | 16.603 ms (0.84×) | 16.604 ms (0.84×) | 14,966 (exact) |
-| 13 | 43.987 ms | 36.692 ms (0.83×) | 36.697 ms (0.83×) | 48,134 (exact) |
-| 17 | 79.764 ms | 65.726 ms (0.82×) | 66.194 ms (0.83×) | 111,222 (exact) |
-| 21 | 124.883 ms | 103.615 ms (0.83×) | 104.461 ms (0.84×) | 213,830 (exact) |
-| 25 | 184.006 ms | 152.344 ms (0.83×) | 152.487 ms (0.83×) | 365,558 (exact) |
+| 5 | 5.412 ms | 4.720 ms (0.87×) | 4.679 ms (0.86×) | 1,953 (exact) |
+| 9 | 19.657 ms | 16.683 ms (0.85×) | 16.627 ms (0.85×) | 14,966 (exact) |
+| 13 | 43.178 ms | 36.972 ms (0.86×) | 36.547 ms (0.85×) | 48,134 (exact) |
+| 17 | 77.780 ms | 66.310 ms (0.85×) | 65.642 ms (0.84×) | 111,222 (exact) |
+| 21 | 123.106 ms | 105.225 ms (0.85×) | 103.746 ms (0.84×) | 213,830 (exact) |
+| 25 | 189.616 ms | 153.168 ms (0.81×) | 153.498 ms (0.81×) | 365,558 (exact) |
 
 ### Performance fixes applied
 
@@ -83,7 +83,7 @@ Initial runs revealed three binding-layer bottlenecks that made Rust `1.3–2.15
 2. **Byte-by-byte `rust::Vec::push_back(0)` in `dem_ops.cc`**: `transpose_table_to_bit_packed` zero-filled the output `rust::Vec<uint8_t>` one byte at a time (~19.5M calls at `d=25`), making `dem_sample` `1.8–2.15×` slower than Python (`225 ms` vs `125 ms` at `d=25`). Pre-allocating the output `Vec<u8>` in Rust and writing directly into `&mut [u8]` with 64-bit `memcpy` stores brought `W=128` to `1.01×` (`126 ms`) and `W=256` to `0.87×` (`109 ms`).
 3. **Extra `FrameSimulator` and `transposed_vs_ref` allocations in `sampling.cc`**: `CompiledMeasurementSampler` re-allocated a `FrameSimulator` and allocated a full intermediate `transposed_vs_ref` bit table on every call. Reusing `FrameSimulator` inside `CompiledMeasurementSamplerHandle` and fusing the `ref_sample` XOR into the 64×64 block transpose reduced `W=256` `meas_sample` at `d=25` from `89.1 ms` to `59.5 ms` (`0.75×` of Python).
 
-At equal `W=128`, measurement and detection sampling are still 12-37% slower than Python, worst at small `d`. The cause has not been established; one untested candidate is the compiler (GCC 11.4 here, GCC 14.2 for the PyPI wheel). At `W=256` (AVX2) `stim-rs` is 12-33% faster than that wheel on all four workloads, but that compares different SIMD widths.
+At equal `W=128`, measurement and detection sampling are still 13-41% slower than Python, worst at small `d`. The cause has not been established; one untested candidate is the compiler (GCC 11.4 here, GCC 14.2 for the PyPI wheel). At `W=256` (AVX2) `stim-rs` is 13-33% faster than that wheel on all four workloads, but that compares different SIMD widths.
 
 ### Reproducing the surface-code benchmark
 

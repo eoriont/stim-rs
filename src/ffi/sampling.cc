@@ -367,6 +367,9 @@ std::unique_ptr<CompiledMeasurementSamplerHandle> sampling_measurement_sampler_n
     rust::Slice<const uint8_t> ref_bytes) {
     uint64_t num_bits = circuit.circuit.count_measurements();
     guard::check_bits(num_bits, "A reference sample of this many measurements");
+    if (!skip_reference_sample) {
+        guard::check_reference_sample(circuit.circuit);
+    }
     if (!use_custom_ref) {
         stim::simd_bits<W> ref_sample =
             skip_reference_sample ? stim::simd_bits<W>(num_bits)
@@ -633,6 +636,9 @@ CompiledM2dConverterHandle::CompiledM2dConverterHandle(
 std::unique_ptr<CompiledM2dConverterHandle> sampling_m2d_new(
     const CircuitHandle &circuit, bool skip_reference_sample) {
     guard::check_bits(circuit.circuit.count_measurements(), "A reference sample of this many measurements");
+    if (!skip_reference_sample) {
+        guard::check_reference_sample(circuit.circuit);
+    }
     stim::simd_bits<W> ref_sample =
         skip_reference_sample ? stim::simd_bits<W>(circuit.circuit.count_measurements())
                               : stim::TableauSimulator<W>::reference_sample_circuit(circuit.circuit);
@@ -693,7 +699,7 @@ void sampling_m2d_convert_into_packed(
     }
 
     guard::check_frame_simulation(
-        converter.circuit_stats.num_sweep_bits,
+        std::max<uint64_t>(converter.circuit_stats.num_qubits, converter.circuit_stats.num_sweep_bits),
         converter.circuit_stats.num_measurements,
         num_det,
         num_obs,
@@ -770,6 +776,10 @@ void sampling_m2d_convert_file(
     auto format_out = sampling_format_to_enum(sampling_to_sv(detection_events_format));
     auto format_obs_out = sampling_format_to_enum(sampling_to_sv(obs_out_format));
 
+    guard::check_hits_file(meas_path_sv, format_in, converter.circuit_stats.num_measurements, UINT64_MAX);
+    if (has_sweep_bits) {
+        guard::check_hits_file(sweep_path_sv, format_sweep, converter.circuit_stats.num_sweep_bits, UINT64_MAX);
+    }
     stim::RaiiFile file_in(meas_path_sv, "rb");
     stim::RaiiFile obs_out(obs_path_sv, "wb");
     stim::RaiiFile sweep_in(sweep_path_sv, "rb");

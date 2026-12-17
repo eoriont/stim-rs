@@ -16,6 +16,12 @@ These are deliberately not compared (not generated, or the python side raises `S
   The command line (`stim_rs::main`) runs upstream's code unguarded and prints garbage too (skipped).
 - `Circuit.insert` of a tagged `CircuitRepeatBlock`: upstream keeps a dangling pointer to the tag, so
   python can print garbage; stim-rs copies the tag (skipped).
+- `Circuit.solve_flow_measurements`: python checks the wrong row's flag, so an unsolvable flow can make a
+  later, solvable flow in the same call come back as None. It also reads and writes out of bounds for
+  many flows. stim-rs fixes both; the python side solves one flow per call to get correct values.
+- `hits` files with an index past the end of the record (DEM replay, `convert_file`), flow text with a
+  huge qubit index, and `to_qasm` with a lookback before the first measurement: python corrupts memory
+  or crashes; stim-rs errors.
 - `time_reversed_for_flows` with an unsatisfied flow whose input is shorter than the circuit: upstream
   reads out of bounds while building the error message; stim-rs widens the input first.
 - `timeline-*` diagrams of a circuit with detectors or observables but no qubits: python segfaults;
