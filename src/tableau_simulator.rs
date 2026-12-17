@@ -1,8 +1,10 @@
 use crate::ffi;
 use crate::ffi::tableau_sim as sim_ffi;
 use crate::gate_target::VALUE_MASK;
-use crate::util::bool_vec_from_u8;
-use crate::{Circuit, CircuitInstruction, PauliString, StimError, Tableau};
+use crate::util::{bool_vec_from_u8, parse_endian};
+use crate::{
+    Circuit, CircuitInstruction, CircuitItem, CircuitRepeatBlock, PauliString, StimError, Tableau,
+};
 use cxx::UniquePtr;
 use std::collections::HashSet;
 use std::fmt;
@@ -51,16 +53,6 @@ fn check_probability(p: f64, name: &str) -> Result<(), StimError> {
     Ok(())
 }
 
-fn parse_endian(endian: &str) -> Result<bool, StimError> {
-    match endian {
-        "little" => Ok(true),
-        "big" => Ok(false),
-        _ => Err(StimError::InvalidArgument(
-            "endian not in ['little', 'big']".into(),
-        )),
-    }
-}
-
 /// An operation that can be applied to a [`TableauSimulator`] via
 /// [`TableauSimulator::do_operation`].
 pub trait TableauSimOperation {
@@ -101,6 +93,33 @@ impl TableauSimOperation for &CircuitInstruction {
 impl TableauSimOperation for CircuitInstruction {
     fn apply_to_tableau_simulator(self, sim: &mut TableauSimulator) -> Result<(), StimError> {
         sim.do_instruction(&self)
+    }
+}
+
+impl TableauSimOperation for &CircuitRepeatBlock {
+    fn apply_to_tableau_simulator(self, sim: &mut TableauSimulator) -> Result<(), StimError> {
+        sim.do_repeat_block(self)
+    }
+}
+
+impl TableauSimOperation for CircuitRepeatBlock {
+    fn apply_to_tableau_simulator(self, sim: &mut TableauSimulator) -> Result<(), StimError> {
+        sim.do_repeat_block(&self)
+    }
+}
+
+impl TableauSimOperation for &CircuitItem {
+    fn apply_to_tableau_simulator(self, sim: &mut TableauSimulator) -> Result<(), StimError> {
+        match self {
+            CircuitItem::Instruction(inst) => sim.do_instruction(inst),
+            CircuitItem::RepeatBlock(block) => sim.do_repeat_block(block),
+        }
+    }
+}
+
+impl TableauSimOperation for CircuitItem {
+    fn apply_to_tableau_simulator(self, sim: &mut TableauSimulator) -> Result<(), StimError> {
+        (&self).apply_to_tableau_simulator(sim)
     }
 }
 
@@ -362,16 +381,16 @@ impl TableauSimulator {
     /// let sv_big = sim.state_vector("big").unwrap();
     /// assert_eq!(sv_big[1], (1.0, 0.0));
     /// ```
-    pub fn state_vector(&self, endian: &str) -> Result<Vec<(f32, f32)>, StimError> {
-        let little_endian = parse_endian(endian)?;
+    pub fn state_vector(&self, endian: impl AsRef<str>) -> Result<Vec<(f32, f32)>, StimError> {
+        let little_endian = parse_endian(endian.as_ref())?;
         let raw = sim_ffi::tableau_sim_state_vector(self.as_ref(), little_endian)?;
         Ok(raw.into_iter().map(|c| (c.re, c.im)).collect())
     }
 
     /// Sets the simulator's state to the stabilizer state specified by complex amplitudes.
     ///
-    /// `endian` must be `"little"` or `"big"`. Returns an error if the amplitudes do not
-    /// describe a valid stabilizer state.
+    /// `endian` must be `"little"` or `"big"` (or [`crate::Endian`]). Returns an error if the
+    /// amplitudes do not describe a valid stabilizer state.
     ///
     /// # Examples
     ///
@@ -386,9 +405,9 @@ impl TableauSimulator {
     pub fn set_state_from_state_vector(
         &mut self,
         state_vector: &[(f32, f32)],
-        endian: &str,
+        endian: impl AsRef<str>,
     ) -> Result<(), StimError> {
-        let little_endian = parse_endian(endian)?;
+        let little_endian = parse_endian(endian.as_ref())?;
         let raw: Vec<sim_ffi::TableauSimComplexF32> = state_vector
             .iter()
             .map(|&(re, im)| sim_ffi::TableauSimComplexF32 { re, im })
@@ -437,7 +456,8 @@ impl TableauSimulator {
         Ok(())
     }
 
-    /// Applies a [`Circuit`], [`PauliString`], or [`CircuitInstruction`] to the simulator.
+    /// Applies a [`Circuit`], [`PauliString`], [`CircuitInstruction`], [`CircuitRepeatBlock`],
+    /// or [`CircuitItem`] to the simulator.
     ///
     /// Mirrors Python's `TableauSimulator.do` (renamed because `do` is a keyword in Rust).
     ///
@@ -474,6 +494,21 @@ impl TableauSimulator {
     pub fn do_circuit(&mut self, circuit: &Circuit) -> Result<(), StimError> {
         sim_ffi::tableau_sim_do_circuit(self.as_pin_mut(), circuit.as_ref())?;
         Ok(())
+    }
+
+    /// Applies a [`Circuit`] repeatedly (`repetitions` times) to the simulator's state.
+    pub fn do_circuit_repeated(
+        &mut self,
+        circuit: &Circuit,
+        repetitions: u64,
+    ) -> Result<(), StimError> {
+        sim_ffi::tableau_sim_do_circuit_repeated(self.as_pin_mut(), circuit.as_ref(), repetitions)?;
+        Ok(())
+    }
+
+    /// Applies a [`CircuitRepeatBlock`] to the simulator's state.
+    pub fn do_repeat_block(&mut self, block: &CircuitRepeatBlock) -> Result<(), StimError> {
+        self.do_circuit_repeated(block.body(), block.repeat_count())
     }
 
     /// Applies the Pauli gates in a [`PauliString`] to the simulator's state.

@@ -3,8 +3,6 @@
 
 #include <limits>
 #include <random>
-#include <set>
-#include <sstream>
 #include <stdexcept>
 #include <utility>
 
@@ -16,7 +14,6 @@
 
 #include "stim/circuit/circuit.h"
 #include "stim/dem/detector_error_model.h"
-#include "stim/mem/bit_ref.h"
 #include "stim/mem/simd_bit_table.h"
 #include "stim/mem/simd_bits.h"
 #include "stim/mem/simd_bits_range_ref.h"
@@ -29,14 +26,9 @@
 #endif
 
 using stim::Circuit;
-using stim::CircuitInstruction;
-using stim::GateType;
 using stim::TableauSimulator;
-using stimrs::DemInstructionKind;
-using stimrs::DemInstructionOwned;
 using stimrs::DemTargetKind;
 using stimrs::DemTargetOwned;
-using stimrs::DetectorErrorModelInfo;
 
 namespace {
 
@@ -47,21 +39,6 @@ auto handle_errors(Fn &&fn) {
     } catch (...) {
         throw;
     }
-}
-
-std::string format_coord_list(const std::vector<double> &coords) {
-    std::stringstream ss;
-    ss << "[";
-    bool first = true;
-    for (double value : coords) {
-        if (!first) {
-            ss << ", ";
-        }
-        ss << value;
-        first = false;
-    }
-    ss << "]";
-    return ss.str();
 }
 
 template <size_t W>
@@ -168,72 +145,6 @@ size_t expect_size_fits_u64(uint64_t value) {
     return static_cast<size_t>(value);
 }
 
-DemTargetOwned convert_target(const stim::DemTarget &target) {
-    if (target.is_separator()) {
-        return DemTargetOwned{DemTargetKind::SEPARATOR, 0};
-    }
-    if (target.is_relative_detector_id()) {
-        return DemTargetOwned{DemTargetKind::RELATIVE_DETECTOR_ID, target.val()};
-    }
-    if (target.is_observable_id()) {
-        return DemTargetOwned{DemTargetKind::OBSERVABLE_ID, target.val()};
-    }
-    throw std::invalid_argument("Unrecognized DemTarget.");
-}
-
-DemInstructionKind convert_instruction_kind(stim::DemInstructionType type) {
-    switch (type) {
-        case stim::DemInstructionType::DEM_ERROR:
-            return DemInstructionKind::ERROR;
-        case stim::DemInstructionType::DEM_SHIFT_DETECTORS:
-            return DemInstructionKind::SHIFT_DETECTORS;
-        case stim::DemInstructionType::DEM_DETECTOR:
-            return DemInstructionKind::DETECTOR;
-        case stim::DemInstructionType::DEM_LOGICAL_OBSERVABLE:
-            return DemInstructionKind::LOGICAL_OBSERVABLE;
-        case stim::DemInstructionType::DEM_REPEAT_BLOCK:
-            return DemInstructionKind::REPEAT_BLOCK;
-        default:
-            throw std::invalid_argument("Unknown DemInstructionType.");
-    }
-}
-
-DemInstructionOwned convert_instruction(
-    const stim::DetectorErrorModel &host, const stim::DemInstruction &instruction);
-
-void convert_instruction_list(
-    const stim::DetectorErrorModel &host,
-    const std::vector<stim::DemInstruction> &instructions,
-    rust::Vec<DemInstructionOwned> &out) {
-    for (const auto &inst : instructions) {
-        out.push_back(convert_instruction(host, inst));
-    }
-}
-
-DemInstructionOwned convert_instruction(
-    const stim::DetectorErrorModel &host, const stim::DemInstruction &instruction) {
-    DemInstructionOwned owned;
-    owned.kind = convert_instruction_kind(instruction.type);
-    for (const auto &arg : instruction.arg_data) {
-        owned.args.push_back(arg);
-    }
-    for (const auto &target : instruction.target_data) {
-        owned.targets.push_back(convert_target(target));
-    }
-    owned.tag.reserve(instruction.tag.size());
-    for (char c : instruction.tag) {
-        owned.tag.push_back(static_cast<uint8_t>(c));
-    }
-    if (instruction.type == stim::DemInstructionType::DEM_REPEAT_BLOCK) {
-        owned.repeat_count = instruction.repeat_block_rep_count();
-        const auto &block = instruction.repeat_block_body(host);
-        convert_instruction_list(block, block.instructions, owned.body);
-    } else {
-        owned.repeat_count = 0;
-    }
-    return owned;
-}
-
 }  // namespace
 
 namespace stimrs {
@@ -287,36 +198,6 @@ rust::Vec<uint8_t> circuit_reference_sample(const CircuitHandle &circuit, bool b
     return handle_errors([&]() {
         auto ref = TableauSimulator<stim::MAX_BITWORD_WIDTH>::reference_sample_circuit(circuit.circuit);
         return copy_bits_to_vec(ref, circuit.circuit.count_measurements(), bit_packed);
-    });
-}
-
-ReferenceSignsRaw circuit_reference_signs(const CircuitHandle &circuit, bool bit_packed) {
-    return handle_errors([&]() {
-        ReferenceSignsRaw out;
-        auto ref = TableauSimulator<stim::MAX_BITWORD_WIDTH>::reference_sample_circuit(circuit.circuit);
-        size_t num_detectors = circuit.circuit.count_detectors();
-        size_t num_observables = circuit.circuit.count_observables();
-        stim::simd_bits<stim::MAX_BITWORD_WIDTH> detector_signs(num_detectors);
-        stim::simd_bits<stim::MAX_BITWORD_WIDTH> observable_signs(num_observables);
-        size_t measurement_cursor = 0;
-        size_t detector_index = 0;
-        circuit.circuit.for_each_operation([&](const CircuitInstruction &inst) {
-            if (inst.gate_type == GateType::DETECTOR || inst.gate_type == GateType::OBSERVABLE_INCLUDE) {
-                stim::bit_ref dest = inst.gate_type == GateType::DETECTOR
-                                         ? detector_signs[detector_index++]
-                                         : observable_signs[static_cast<size_t>(inst.args[0])];
-                for (const auto &target : inst.targets) {
-                    if (target.is_measurement_record_target()) {
-                        dest ^= ref[measurement_cursor + target.value()];
-                    }
-                }
-            } else {
-                measurement_cursor += inst.count_measurement_results();
-            }
-        });
-        out.detectors = copy_bits_to_vec(detector_signs, num_detectors, bit_packed);
-        out.observables = copy_bits_to_vec(observable_signs, num_observables, bit_packed);
-        return out;
     });
 }
 
@@ -392,57 +273,8 @@ std::unique_ptr<DetectorErrorModelHandle> detector_error_model_clone(const Detec
     return std::make_unique<DetectorErrorModelHandle>(model.dem);
 }
 
-std::unique_ptr<DetectorErrorModelHandle> detector_error_model_add(
-    const DetectorErrorModelHandle &lhs, const DetectorErrorModelHandle &rhs) {
-    return std::make_unique<DetectorErrorModelHandle>(lhs.dem + rhs.dem);
-}
-
-std::unique_ptr<DetectorErrorModelHandle> detector_error_model_mul(
-    const DetectorErrorModelHandle &model, uint64_t reps) {
-    return std::make_unique<DetectorErrorModelHandle>(model.dem * reps);
-}
-
-std::unique_ptr<DetectorErrorModelHandle> detector_error_model_without_tags(const DetectorErrorModelHandle &model) {
-    return std::make_unique<DetectorErrorModelHandle>(model.dem.without_tags());
-}
-
-std::unique_ptr<DetectorErrorModelHandle> detector_error_model_flattened(const DetectorErrorModelHandle &model) {
-    return std::make_unique<DetectorErrorModelHandle>(model.dem.flattened());
-}
-
-std::unique_ptr<DetectorErrorModelHandle> detector_error_model_rounded(
-    const DetectorErrorModelHandle &model, uint8_t digits) {
-    return std::make_unique<DetectorErrorModelHandle>(model.dem.rounded(digits));
-}
-
-uint64_t detector_error_model_num_detectors(const DetectorErrorModelHandle &model) {
-    return model.dem.count_detectors();
-}
-
-uint64_t detector_error_model_num_observables(const DetectorErrorModelHandle &model) {
-    return model.dem.count_observables();
-}
-
-uint64_t detector_error_model_total_detector_shift(const DetectorErrorModelHandle &model) {
-    return model.dem.total_detector_shift();
-}
-
 rust::String detector_error_model_str(const DetectorErrorModelHandle &model) {
     return model.dem.str();
-}
-
-DetectorErrorModelInfo detector_error_model_instructions(const DetectorErrorModelHandle &model) {
-    DetectorErrorModelInfo info;
-    convert_instruction_list(model.dem, model.dem.instructions, info.instructions);
-    return info;
-}
-
-DetectorErrorModelInfo detector_error_model_flattened_instructions(const DetectorErrorModelHandle &model) {
-    DetectorErrorModelInfo info;
-    model.dem.iter_flatten_error_instructions([&](const stim::DemInstruction &inst) {
-        info.instructions.push_back(convert_instruction(model.dem, inst));
-    });
-    return info;
 }
 
 bool detector_error_model_eq(const DetectorErrorModelHandle &lhs, const DetectorErrorModelHandle &rhs) {
@@ -538,46 +370,6 @@ void detector_error_model_append_from_text(DetectorErrorModelHandle &model, rust
     return handle_errors([&]() { model.dem.append_from_text(std::string_view(text.data(), text.size())); });
 }
 
-void detector_error_model_append_from_file(DetectorErrorModelHandle &model, rust::Str path) {
-    return handle_errors([&]() {
-        auto file = std::fopen(std::string(path.data(), path.size()).c_str(), "rb");
-        if (file == nullptr) {
-            throw std::runtime_error("failed to open DEM file");
-        }
-        model.dem.append_from_file(file);
-        std::fclose(file);
-    });
-}
-
-DemTargetOwned dem_target_relative_detector(uint64_t id) {
-    return DemTargetOwned{DemTargetKind::RELATIVE_DETECTOR_ID, id};
-}
-
-DemTargetOwned dem_target_observable(uint64_t id) {
-    return DemTargetOwned{DemTargetKind::OBSERVABLE_ID, id};
-}
-
-DemTargetOwned dem_target_separator() {
-    return DemTargetOwned{DemTargetKind::SEPARATOR, 0};
-}
-
-DemTargetOwned dem_target_shift(const DemTargetOwned &target, int64_t offset) {
-    stim::DemTarget converted;
-    switch (target.kind) {
-        case DemTargetKind::RELATIVE_DETECTOR_ID:
-            converted = stim::DemTarget::relative_detector_id(target.value);
-            break;
-        case DemTargetKind::OBSERVABLE_ID:
-            converted = stim::DemTarget::observable_id(target.value);
-            break;
-        case DemTargetKind::SEPARATOR:
-            converted = stim::DemTarget::separator();
-            break;
-    }
-    converted.shift_if_detector_id(offset);
-    return convert_target(converted);
-}
-
 std::unique_ptr<CircuitHandle> circuit_surface_code(
     uint64_t rounds,
     uint32_t distance,
@@ -608,10 +400,6 @@ std::unique_ptr<SamplerHandle> sampler_create(
     });
 }
 
-uint64_t sampler_count_measurements(const SamplerHandle &sampler) {
-    return sampler.circuit.count_measurements();
-}
-
 rust::Vec<uint8_t> sampler_sample(SamplerHandle &sampler, uint64_t shots) {
     return handle_errors([&]() {
         size_t shot_count = expect_size_fits_u64(shots);
@@ -632,79 +420,6 @@ rust::Vec<uint8_t> sampler_sample_bit_packed(SamplerHandle &sampler, uint64_t sh
 
 void sampler_reseed(SamplerHandle &sampler, uint64_t seed) {
     sampler.rng = make_rng(seed, true);
-}
-
-rust::Vec<DemDetectorCoordinates> detector_error_model_get_detector_coordinates(
-    const DetectorErrorModelHandle &model, rust::Vec<uint64_t> included) {
-    return handle_errors([&]() {
-        rust::Vec<DemDetectorCoordinates> out;
-        std::set<uint64_t> indices;
-        if (included.size() == 0) {
-            auto total = model.dem.count_detectors();
-            for (uint64_t k = 0; k < total; k++) {
-                indices.insert(k);
-            }
-        } else {
-            auto *ptr = included.data();
-            for (size_t k = 0; k < included.size(); k++) {
-                indices.insert(ptr[k]);
-            }
-        }
-        auto coords = model.dem.get_detector_coordinates(indices);
-        for (auto &entry : coords) {
-            DemDetectorCoordinates row;
-            row.detector = entry.first;
-            for (double value : entry.second) {
-                row.coords.push_back(value);
-            }
-            out.push_back(std::move(row));
-        }
-        return out;
-    });
-}
-
-DetectorFinalShift detector_error_model_final_detector_and_coord_shift(const DetectorErrorModelHandle &model) {
-    return handle_errors([&]() {
-        auto result = model.dem.final_detector_and_coord_shift();
-        DetectorFinalShift shift;
-        shift.detector_shift = result.first;
-        for (double value : result.second) {
-            shift.coord_shift.push_back(value);
-        }
-        return shift;
-    });
-}
-
-rust::String detector_error_model_layout_str(const DetectorErrorModelHandle &model) {
-    return handle_errors([&]() {
-        std::stringstream ss;
-        ss << "# detector layout\n";
-        std::set<uint64_t> include;
-        auto total = model.dem.count_detectors();
-        for (uint64_t k = 0; k < total; k++) {
-            include.insert(k);
-        }
-        auto coords = model.dem.get_detector_coordinates(include);
-        if (coords.empty()) {
-            ss << "# (no detectors)\n";
-        } else {
-            for (const auto &entry : coords) {
-                ss << "D" << entry.first << " " << format_coord_list(entry.second) << "\n";
-            }
-        }
-        return ss.str();
-    });
-}
-
-rust::String detector_error_model_hint_str(const DetectorErrorModelHandle &model) {
-    return handle_errors([&]() {
-        auto result = model.dem.final_detector_and_coord_shift();
-        std::stringstream ss;
-        ss << "# total_detectors " << model.dem.count_detectors() << "\n";
-        ss << "# detector_shift " << result.first << "\n";
-        ss << "# coord_shift " << format_coord_list(result.second) << "\n";
-        return ss.str();
-    });
 }
 
 std::mt19937_64 make_rng(uint64_t seed, bool use_seed) {

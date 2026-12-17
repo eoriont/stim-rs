@@ -936,8 +936,11 @@ impl PauliString {
     /// let m = PauliString::from_text("Z").unwrap().to_unitary_matrix("little").unwrap();
     /// assert_eq!(m, vec![vec![(1.0, 0.0), (0.0, 0.0)], vec![(0.0, 0.0), (-1.0, 0.0)]]);
     /// ```
-    pub fn to_unitary_matrix(&self, endian: &str) -> Result<Vec<Vec<(f32, f32)>>, StimError> {
-        let flat = pffi::pauli_to_unitary_matrix(self.as_ref(), endian)?;
+    pub fn to_unitary_matrix(
+        &self,
+        endian: impl AsRef<str>,
+    ) -> Result<Vec<Vec<(f32, f32)>>, StimError> {
+        let flat = pffi::pauli_to_unitary_matrix(self.as_ref(), endian.as_ref())?;
         let n = 1usize << self.len();
         let mut matrix = Vec::with_capacity(n);
         for row in 0..n {
@@ -970,7 +973,7 @@ impl PauliString {
     /// ```
     pub fn from_unitary_matrix<R: AsRef<[(f32, f32)]>>(
         matrix: &[R],
-        endian: &str,
+        endian: impl AsRef<str>,
         unsigned: bool,
     ) -> Result<Self, StimError> {
         let mut row_lengths = Vec::with_capacity(matrix.len());
@@ -991,7 +994,7 @@ impl PauliString {
         Ok(Self::from_inner(pffi::pauli_from_unitary_matrix(
             &data,
             &row_lengths,
-            endian,
+            endian.as_ref(),
             unsigned,
         )?))
     }

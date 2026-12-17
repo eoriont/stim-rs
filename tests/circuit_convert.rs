@@ -458,6 +458,82 @@ fn to_crumble_url_doc_and_upstream_tests() -> Result<(), StimError> {
     Ok(())
 }
 
+#[test]
+fn to_crumble_url_explained_error_matches_python() -> Result<(), StimError> {
+    use std::collections::{BTreeMap, HashMap};
+
+    // 1. stim.pyi example using shortest_graphlike_error directly (verified against official Python stim)
+    let c1 = Circuit::from_text(
+        "M(0.25) 0 1 2
+         DETECTOR rec[-1] rec[-2]
+         DETECTOR rec[-2] rec[-3]
+         OBSERVABLE_INCLUDE(0) rec[-1]",
+    )?;
+    let err1 = c1.shortest_graphlike_error(true, false)?;
+    let expected_c1 =
+        "https://algassert.com/crumble#circuit=;TICK;MARKX(1)1;MARKX(1)2;MARKX(1)0;TICK;M(0.25)0_1_2;OI(0)rec[-1]_";
+    assert_eq!(
+        c1.to_crumble_url(true, BTreeMap::from([(1, err1.clone())]))?,
+        expected_c1
+    );
+    assert_eq!(
+        c1.to_crumble_url(true, HashMap::from([(1, err1.clone())]))?,
+        expected_c1
+    );
+    assert_eq!(c1.to_crumble_url(true, (1, &err1))?, expected_c1);
+    let converted_marks: Vec<CrumbleMark> = err1.iter().map(|e| (1, e).into()).collect();
+    assert_eq!(c1.to_crumble_url(true, &converted_marks)?, expected_c1);
+
+    // 2. Inverted measurement target and MPP observable (verified against official Python stim)
+    let c_inv = Circuit::from_text(
+        "M(0.25) !0 1
+         DETECTOR rec[-1] rec[-2]
+         OBSERVABLE_INCLUDE(0) rec[-1]",
+    )?;
+    let errs_inv = c_inv.explain_detector_error_model_errors(None, false)?;
+    assert_eq!(
+        c_inv.to_crumble_url(true, BTreeMap::from([(1, errs_inv)]))?,
+        "https://algassert.com/crumble#circuit=;TICK;MARKX(1)0;MARKX(1)1;TICK;M(0.25)!0_1;OI(0)rec[-1]_"
+    );
+
+    let c_mpp = Circuit::from_text(
+        "MPP(0.25) X0*Z1
+         DETECTOR rec[-1]
+         OBSERVABLE_INCLUDE(0) rec[-1]",
+    )?;
+    let errs_mpp = c_mpp.explain_detector_error_model_errors(None, false)?;
+    assert_eq!(
+        c_mpp.to_crumble_url(true, (1, errs_mpp.as_slice()))?,
+        "https://algassert.com/crumble#circuit=;TICK;MARKZ(1)0;TICK;MPP(0.25)X0*Z1;OI(0)rec[-1]_"
+    );
+
+    // 3. Multiple mark indices in repetition code (verified against official Python stim)
+    let c3 = Circuit::generated(
+        "repetition_code:memory",
+        3,
+        3,
+        CircuitGeneratedOptions {
+            after_clifford_depolarization: 0.01,
+            ..Default::default()
+        },
+    )?;
+    let err3 = c3.shortest_graphlike_error(true, false)?;
+    let expected_c3 = "https://algassert.com/crumble#circuit=R_0_1_2_3_4;TICK;CX_0_1_2_3;TICK;MARKX(1)0;MARKX(1)1;MARKX(2)0;MARKX(2)1;MARKX(2)2;MARKX(2)3;TICK;DEPOLARIZE2(0.01)0_1_2_3;TICK;CX_2_1_4_3;TICK;MARKX(2)4;MARKX(2)3;TICK;DEPOLARIZE2(0.01)2_1_4_3;TICK;MR_1_3;REPEAT_2_{;TICK;CX_0_1_2_3;DEPOLARIZE2(0.01)0_1_2_3;TICK;CX_2_1_4_3;DEPOLARIZE2(0.01)2_1_4_3;TICK;MR_1_3;SHIFT_COORDS(0,1);};M_0_2_4;OI(0)rec[-1]_";
+    let mut map3 = HashMap::new();
+    map3.insert(2, err3.clone());
+    map3.insert(1, err3[..1].to_vec());
+    assert_eq!(c3.to_crumble_url(true, &map3)?, expected_c3);
+
+    // 4. Empty ExplainedError (no circuit_error_locations) is ignored cleanly
+    let empty_err = ExplainedError::new(vec![], vec![]);
+    assert!(CrumbleMark::from_explained_error(1, &empty_err).is_none());
+    assert_eq!(
+        c1.to_crumble_url(true, (1, &empty_err))?,
+        c1.to_crumble_url(true, ())?
+    );
+    Ok(())
+}
+
 // ============================================================================
 // Circuit::has_flow and Circuit::has_all_flows
 // ============================================================================

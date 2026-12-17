@@ -4,21 +4,10 @@ use crate::flow::Flow;
 use crate::gate_target::{
     GateTarget, COMBINER_BIT, PAULI_X_BIT, PAULI_Z_BIT, RECORD_BIT, SWEEP_BIT,
 };
-use crate::tableau::Tableau;
+use crate::matched_error::{CircuitErrorLocation, CircuitErrorLocationStackFrame, ExplainedError};
+use crate::tableau::{Tableau, ToTableauOptions};
 use crate::StimError;
-
-/// Options controlling conversion of a [`Circuit`] into a [`Tableau`].
-///
-/// Mirrors the keyword arguments of `stim.Circuit.to_tableau`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct ToTableauOptions {
-    /// When `true`, noise operations are skipped instead of returning an error.
-    pub ignore_noise: bool,
-    /// When `true`, measurement operations are skipped instead of returning an error.
-    pub ignore_measurement: bool,
-    /// When `true`, reset operations are skipped instead of returning an error.
-    pub ignore_reset: bool,
-}
+use std::collections::{BTreeMap, HashMap};
 
 /// A stack frame identifying an instruction inside a circuit (and any enclosing
 /// `REPEAT` blocks) when marking errors in a Crumble URL.
@@ -28,6 +17,15 @@ pub struct CrumbleStackFrame {
     pub instruction_offset: u64,
     /// Zero-based iteration index inside an enclosing `REPEAT` block (`0` at top level).
     pub iteration_index: u64,
+}
+
+impl From<CircuitErrorLocationStackFrame> for CrumbleStackFrame {
+    fn from(frame: CircuitErrorLocationStackFrame) -> Self {
+        Self {
+            instruction_offset: frame.instruction_offset(),
+            iteration_index: frame.iteration_index(),
+        }
+    }
 }
 
 /// An error location to highlight with `MARK` annotations in [`Circuit::to_crumble_url`].
@@ -41,6 +39,223 @@ pub struct CrumbleMark {
     pub measured_observable: Vec<GateTarget>,
     /// Stack trace of instructions locating where to insert the mark.
     pub stack_frames: Vec<CrumbleStackFrame>,
+}
+
+impl CrumbleMark {
+    /// Builds a [`CrumbleMark`] from an [`ExplainedError`]'s first [`CircuitErrorLocation`],
+    /// matching `stim.Circuit.to_crumble_url`.
+    ///
+    /// Returns `None` if `error.circuit_error_locations()` is empty.
+    pub fn from_explained_error(mark_index: i32, error: &ExplainedError) -> Option<Self> {
+        error
+            .circuit_error_locations()
+            .first()
+            .map(|loc| Self::from((mark_index, loc)))
+    }
+
+    /// Builds [`CrumbleMark`] entries for every [`ExplainedError`] in `errors` that has at least
+    /// one [`CircuitErrorLocation`].
+    pub fn from_explained_errors(mark_index: i32, errors: &[ExplainedError]) -> Vec<Self> {
+        errors
+            .iter()
+            .filter_map(|err| Self::from_explained_error(mark_index, err))
+            .collect()
+    }
+}
+
+impl From<(i32, &CircuitErrorLocation)> for CrumbleMark {
+    fn from((mark_index, loc): (i32, &CircuitErrorLocation)) -> Self {
+        Self {
+            mark_index,
+            flipped_pauli_product: loc
+                .flipped_pauli_product()
+                .iter()
+                .map(|g| g.gate_target())
+                .collect(),
+            measured_observable: loc
+                .flipped_measurement()
+                .map(|m| m.observable().iter().map(|g| g.gate_target()).collect())
+                .unwrap_or_default(),
+            stack_frames: loc
+                .stack_frames()
+                .iter()
+                .copied()
+                .map(CrumbleStackFrame::from)
+                .collect(),
+        }
+    }
+}
+
+impl From<(i32, CircuitErrorLocation)> for CrumbleMark {
+    fn from((mark_index, loc): (i32, CircuitErrorLocation)) -> Self {
+        Self::from((mark_index, &loc))
+    }
+}
+
+impl From<(i32, &ExplainedError)> for CrumbleMark {
+    fn from((mark_index, error): (i32, &ExplainedError)) -> Self {
+        Self::from_explained_error(mark_index, error).unwrap_or(Self {
+            mark_index,
+            ..Default::default()
+        })
+    }
+}
+
+impl From<(i32, ExplainedError)> for CrumbleMark {
+    fn from((mark_index, error): (i32, ExplainedError)) -> Self {
+        Self::from((mark_index, &error))
+    }
+}
+
+/// Inputs accepted as the `mark` argument of [`Circuit::to_crumble_url`].
+///
+/// Accepts both Python-style mappings from mark index to [`ExplainedError`]s
+/// (`BTreeMap<i32, Vec<ExplainedError>>`, `HashMap<i32, Vec<ExplainedError>>`,
+/// `(i32, &[ExplainedError])`, etc.) and explicit [`CrumbleMark`] collections.
+pub trait IntoCrumbleMarks {
+    /// Converts `self` into the list of [`CrumbleMark`] entries to embed in the Crumble URL.
+    fn into_crumble_marks(self) -> Vec<CrumbleMark>;
+}
+
+impl IntoCrumbleMarks for () {
+    fn into_crumble_marks(self) -> Vec<CrumbleMark> {
+        Vec::new()
+    }
+}
+
+impl<T: IntoCrumbleMarks> IntoCrumbleMarks for Option<T> {
+    fn into_crumble_marks(self) -> Vec<CrumbleMark> {
+        match self {
+            Some(inner) => inner.into_crumble_marks(),
+            None => Vec::new(),
+        }
+    }
+}
+
+impl IntoCrumbleMarks for &[CrumbleMark] {
+    fn into_crumble_marks(self) -> Vec<CrumbleMark> {
+        self.to_vec()
+    }
+}
+
+impl<const N: usize> IntoCrumbleMarks for &[CrumbleMark; N] {
+    fn into_crumble_marks(self) -> Vec<CrumbleMark> {
+        self.to_vec()
+    }
+}
+
+impl<const N: usize> IntoCrumbleMarks for [CrumbleMark; N] {
+    fn into_crumble_marks(self) -> Vec<CrumbleMark> {
+        self.into_iter().collect()
+    }
+}
+
+impl IntoCrumbleMarks for &Vec<CrumbleMark> {
+    fn into_crumble_marks(self) -> Vec<CrumbleMark> {
+        self.clone()
+    }
+}
+
+impl IntoCrumbleMarks for Vec<CrumbleMark> {
+    fn into_crumble_marks(self) -> Vec<CrumbleMark> {
+        self
+    }
+}
+
+impl IntoCrumbleMarks for (i32, &[ExplainedError]) {
+    fn into_crumble_marks(self) -> Vec<CrumbleMark> {
+        CrumbleMark::from_explained_errors(self.0, self.1)
+    }
+}
+
+impl IntoCrumbleMarks for (i32, &Vec<ExplainedError>) {
+    fn into_crumble_marks(self) -> Vec<CrumbleMark> {
+        CrumbleMark::from_explained_errors(self.0, self.1)
+    }
+}
+
+impl IntoCrumbleMarks for (i32, Vec<ExplainedError>) {
+    fn into_crumble_marks(self) -> Vec<CrumbleMark> {
+        CrumbleMark::from_explained_errors(self.0, &self.1)
+    }
+}
+
+impl IntoCrumbleMarks for (i32, &ExplainedError) {
+    fn into_crumble_marks(self) -> Vec<CrumbleMark> {
+        CrumbleMark::from_explained_error(self.0, self.1)
+            .into_iter()
+            .collect()
+    }
+}
+
+impl IntoCrumbleMarks for (i32, ExplainedError) {
+    fn into_crumble_marks(self) -> Vec<CrumbleMark> {
+        (self.0, &self.1).into_crumble_marks()
+    }
+}
+
+impl IntoCrumbleMarks for &BTreeMap<i32, Vec<ExplainedError>> {
+    fn into_crumble_marks(self) -> Vec<CrumbleMark> {
+        let mut out = Vec::new();
+        for (&mark_index, errors) in self {
+            out.extend(CrumbleMark::from_explained_errors(mark_index, errors));
+        }
+        out
+    }
+}
+
+impl IntoCrumbleMarks for BTreeMap<i32, Vec<ExplainedError>> {
+    fn into_crumble_marks(self) -> Vec<CrumbleMark> {
+        (&self).into_crumble_marks()
+    }
+}
+
+impl IntoCrumbleMarks for &BTreeMap<i32, &[ExplainedError]> {
+    fn into_crumble_marks(self) -> Vec<CrumbleMark> {
+        let mut out = Vec::new();
+        for (&mark_index, errors) in self {
+            out.extend(CrumbleMark::from_explained_errors(mark_index, errors));
+        }
+        out
+    }
+}
+
+impl IntoCrumbleMarks for BTreeMap<i32, &[ExplainedError]> {
+    fn into_crumble_marks(self) -> Vec<CrumbleMark> {
+        (&self).into_crumble_marks()
+    }
+}
+
+impl<S> IntoCrumbleMarks for &HashMap<i32, Vec<ExplainedError>, S> {
+    fn into_crumble_marks(self) -> Vec<CrumbleMark> {
+        let mut out = Vec::new();
+        for (&mark_index, errors) in self {
+            out.extend(CrumbleMark::from_explained_errors(mark_index, errors));
+        }
+        out
+    }
+}
+
+impl<S> IntoCrumbleMarks for HashMap<i32, Vec<ExplainedError>, S> {
+    fn into_crumble_marks(self) -> Vec<CrumbleMark> {
+        (&self).into_crumble_marks()
+    }
+}
+
+impl<S> IntoCrumbleMarks for &HashMap<i32, &[ExplainedError], S> {
+    fn into_crumble_marks(self) -> Vec<CrumbleMark> {
+        let mut out = Vec::new();
+        for (&mark_index, errors) in self {
+            out.extend(CrumbleMark::from_explained_errors(mark_index, errors));
+        }
+        out
+    }
+}
+
+impl<S> IntoCrumbleMarks for HashMap<i32, &[ExplainedError], S> {
+    fn into_crumble_marks(self) -> Vec<CrumbleMark> {
+        (&self).into_crumble_marks()
+    }
 }
 
 fn is_valid_pauli_qubit_target(target: GateTarget) -> bool {
@@ -179,11 +394,14 @@ impl Circuit {
     /// Exports the circuit as a URL that opens it in Crumble (`https://algassert.com/crumble`).
     ///
     /// When `skip_detectors` is `true`, `DETECTOR` instructions are omitted from the URL.
-    /// Any entries in `mark` insert `MARK` annotations at the specified locations.
+    /// `mark` accepts either Python-style mappings from mark index to [`ExplainedError`] lists
+    /// (such as `BTreeMap::from([(1, errors)])`, `HashMap::from([(1, errors)])`, or `(1, &errors)`)
+    /// or explicit [`CrumbleMark`] slices/vectors (including `&[]` or `()` for no marks).
     ///
     /// # Examples
     ///
     /// ```
+    /// use std::collections::BTreeMap;
     /// use stim_rs::*;
     ///
     /// let circuit = Circuit::from_text("H 0\nCNOT 0 1\nS 1")?;
@@ -191,15 +409,25 @@ impl Circuit {
     ///     circuit.to_crumble_url(false, &[])?,
     ///     "https://algassert.com/crumble#circuit=H_0;CX_0_1;S_1_"
     /// );
+    ///
+    /// let noisy = Circuit::from_text(
+    ///     "M(0.25) 0 1 2\nDETECTOR rec[-1] rec[-2]\nDETECTOR rec[-2] rec[-3]\nOBSERVABLE_INCLUDE(0) rec[-1]"
+    /// )?;
+    /// let err = noisy.shortest_graphlike_error(true, false)?;
+    /// assert_eq!(
+    ///     noisy.to_crumble_url(true, BTreeMap::from([(1, err)]))?,
+    ///     "https://algassert.com/crumble#circuit=;TICK;MARKX(1)1;MARKX(1)2;MARKX(1)0;TICK;M(0.25)0_1_2;OI(0)rec[-1]_"
+    /// );
     /// # Ok::<(), StimError>(())
     /// ```
     pub fn to_crumble_url(
         &self,
         skip_detectors: bool,
-        mark: &[CrumbleMark],
+        mark: impl IntoCrumbleMarks,
     ) -> Result<String, StimError> {
-        let mut ffi_marks = Vec::with_capacity(mark.len());
-        for entry in mark {
+        let marks = mark.into_crumble_marks();
+        let mut ffi_marks = Vec::with_capacity(marks.len());
+        for entry in &marks {
             for &t in &entry.flipped_pauli_product {
                 if !is_valid_pauli_qubit_target(t) {
                     return Err(StimError::InvalidArgument(

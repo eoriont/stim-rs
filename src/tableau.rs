@@ -2,14 +2,18 @@ use crate::bit_table::BitTable;
 use crate::circuit::Circuit;
 use crate::ffi;
 use crate::pauli_string::PauliString;
+use crate::util::parse_endian;
 use crate::StimError;
 use cxx::UniquePtr;
 use std::fmt;
 use std::ops::{Add, AddAssign, Mul};
 
-/// Options controlling [`Tableau::from_circuit`].
+/// Options controlling conversion between a [`Circuit`] and a [`Tableau`] via
+/// [`Circuit::to_tableau`] or [`Tableau::from_circuit`].
+///
+/// Mirrors the keyword arguments of `stim.Circuit.to_tableau` and `stim.Tableau.from_circuit`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct TableauFromCircuitOptions {
+pub struct ToTableauOptions {
     /// When true, noise operations in the circuit are skipped instead of returning an error.
     pub ignore_noise: bool,
     /// When true, measurement operations in the circuit are skipped instead of returning an error.
@@ -111,16 +115,6 @@ impl IntoIterator for &TableauIterator {
 impl fmt::Debug for TableauIterator {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("TableauIterator").finish_non_exhaustive()
-    }
-}
-
-fn parse_endian(endian: &str) -> Result<bool, StimError> {
-    match endian {
-        "little" => Ok(true),
-        "big" => Ok(false),
-        _ => Err(StimError::InvalidArgument(
-            "endian not in ['little', 'big']".into(),
-        )),
     }
 }
 
@@ -279,14 +273,11 @@ impl Tableau {
     /// use stim_rs::*;
     ///
     /// let c = Circuit::from_text("H 0\nCNOT 0 1").unwrap();
-    /// let t = Tableau::from_circuit(&c, TableauFromCircuitOptions::default()).unwrap();
+    /// let t = Tableau::from_circuit(&c, ToTableauOptions::default()).unwrap();
     /// assert_eq!(t.z_output(0).unwrap(), "+XX".parse().unwrap());
     /// assert_eq!(t.z_output(1).unwrap(), "+ZZ".parse().unwrap());
     /// ```
-    pub fn from_circuit(
-        circuit: &Circuit,
-        options: TableauFromCircuitOptions,
-    ) -> Result<Self, StimError> {
+    pub fn from_circuit(circuit: &Circuit, options: ToTableauOptions) -> Result<Self, StimError> {
         Ok(Self::from_inner(ffi::tableau::tableau_from_circuit(
             circuit.as_ref(),
             options.ignore_noise,
@@ -365,9 +356,9 @@ impl Tableau {
     /// ```
     pub fn from_unitary_matrix<R: AsRef<[(f32, f32)]>>(
         matrix: &[R],
-        endian: &str,
+        endian: impl AsRef<str>,
     ) -> Result<Self, StimError> {
-        let little_endian = parse_endian(endian)?;
+        let little_endian = parse_endian(endian.as_ref())?;
         let mut row_lengths = Vec::with_capacity(matrix.len());
         let total: usize = matrix.iter().map(|r| r.as_ref().len()).sum();
         let mut entries = Vec::with_capacity(total);
@@ -397,8 +388,11 @@ impl Tableau {
     /// let t = Tableau::from_state_vector(&[(s, 0.0), (0.0, s)], "little").unwrap();
     /// assert_eq!(t.z_output(0).unwrap(), "+Y".parse().unwrap());
     /// ```
-    pub fn from_state_vector(state_vector: &[(f32, f32)], endian: &str) -> Result<Self, StimError> {
-        let little_endian = parse_endian(endian)?;
+    pub fn from_state_vector(
+        state_vector: &[(f32, f32)],
+        endian: impl AsRef<str>,
+    ) -> Result<Self, StimError> {
+        let little_endian = parse_endian(endian.as_ref())?;
         let entries: Vec<ffi::tableau::TableauComplexF32> = state_vector
             .iter()
             .map(|&(re, im)| ffi::tableau::TableauComplexF32 { re, im })
@@ -655,7 +649,7 @@ impl Tableau {
     ///
     /// let t = Tableau::random(4, Some(7)).unwrap();
     /// let c = t.to_circuit("elimination").unwrap();
-    /// assert_eq!(Tableau::from_circuit(&c, TableauFromCircuitOptions::default()).unwrap(), t);
+    /// assert_eq!(Tableau::from_circuit(&c, ToTableauOptions::default()).unwrap(), t);
     /// ```
     pub fn to_circuit(&self, method: &str) -> Result<Circuit, StimError> {
         Ok(Circuit::from_inner(ffi::tableau::tableau_to_circuit(
@@ -719,8 +713,11 @@ impl Tableau {
     /// assert_eq!(u.len(), 4);
     /// assert_eq!(u[1][2], (1.0, 0.0));
     /// ```
-    pub fn to_unitary_matrix(&self, endian: &str) -> Result<Vec<Vec<(f32, f32)>>, StimError> {
-        let little_endian = parse_endian(endian)?;
+    pub fn to_unitary_matrix(
+        &self,
+        endian: impl AsRef<str>,
+    ) -> Result<Vec<Vec<(f32, f32)>>, StimError> {
+        let little_endian = parse_endian(endian.as_ref())?;
         let flat = ffi::tableau::tableau_to_unitary_matrix(self.as_ref(), little_endian)?;
         let dim = 1usize << self.len();
         let mut out = Vec::with_capacity(dim);
@@ -748,8 +745,8 @@ impl Tableau {
     /// let i = Tableau::from_named_gate("I").unwrap();
     /// assert_eq!((&x + &i).to_state_vector("little").unwrap(), vec![(0.0, 0.0), (1.0, 0.0), (0.0, 0.0), (0.0, 0.0)]);
     /// ```
-    pub fn to_state_vector(&self, endian: &str) -> Result<Vec<(f32, f32)>, StimError> {
-        let little_endian = parse_endian(endian)?;
+    pub fn to_state_vector(&self, endian: impl AsRef<str>) -> Result<Vec<(f32, f32)>, StimError> {
+        let little_endian = parse_endian(endian.as_ref())?;
         let raw = ffi::tableau::tableau_to_state_vector(self.as_ref(), little_endian)?;
         Ok(raw.into_iter().map(|c| (c.re, c.im)).collect())
     }

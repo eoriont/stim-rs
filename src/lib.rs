@@ -27,52 +27,30 @@ mod shot_data;
 mod tableau;
 mod tableau_simulator;
 
-#[allow(unused_imports)]
 pub use bit_table::*;
-#[allow(unused_imports)]
 pub use circuit::*;
-#[allow(unused_imports)]
 pub use circuit_analysis::*;
-#[allow(unused_imports)]
 pub use circuit_convert::*;
-#[allow(unused_imports)]
 pub use circuit_instruction::*;
-#[allow(unused_imports)]
 pub use cli::*;
-#[allow(unused_imports)]
 pub use clifford_string::*;
-#[allow(unused_imports)]
 pub use dem::*;
-#[allow(unused_imports)]
 pub use dem_sampler::*;
-#[allow(unused_imports)]
 pub use detector_sampler::*;
-#[allow(unused_imports)]
 pub use diagram::*;
-#[allow(unused_imports)]
 pub use error::*;
-#[allow(unused_imports)]
 pub use flip_simulator::*;
-#[allow(unused_imports)]
 pub use flow::*;
-#[allow(unused_imports)]
 pub use gate_data::*;
-#[allow(unused_imports)]
 pub use gate_target::*;
-#[allow(unused_imports)]
 pub use m2d::*;
-#[allow(unused_imports)]
 pub use matched_error::*;
-#[allow(unused_imports)]
 pub use pauli_string::*;
-#[allow(unused_imports)]
 pub use sampler::*;
-#[allow(unused_imports)]
 pub use shot_data::*;
-#[allow(unused_imports)]
 pub use tableau::*;
-#[allow(unused_imports)]
 pub use tableau_simulator::*;
+pub use util::Endian;
 
 #[cfg(test)]
 mod tests {

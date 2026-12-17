@@ -1,5 +1,5 @@
 use crate::circuit::Circuit;
-use crate::dem::{DemTarget, DetectorErrorModel};
+use crate::dem::{DemOptions, DemTarget, DetectorErrorModel};
 use crate::ffi::circuit_analysis as ffi;
 use crate::matched_error::{dem_target_from_parts, dem_target_to_parts, ExplainedError};
 use crate::pauli_string::PauliString;
@@ -46,6 +46,15 @@ impl Default for DetectorErrorModelOptions {
             approximate_disjoint_errors: 0.0,
             ignore_decomposition_failures: false,
             block_decomposition_from_introducing_remnant_edges: false,
+        }
+    }
+}
+
+impl From<DemOptions> for DetectorErrorModelOptions {
+    fn from(options: DemOptions) -> Self {
+        Self {
+            decompose_errors: options.decompose_errors,
+            ..Self::default()
         }
     }
 }

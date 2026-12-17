@@ -1584,47 +1584,6 @@ impl From<&DemTarget> for ffi::DemTargetOwned {
     }
 }
 
-impl From<ffi::DemInstructionKind> for DemInstructionKind {
-    fn from(kind: ffi::DemInstructionKind) -> Self {
-        match kind {
-            ffi::DemInstructionKind::ERROR => DemInstructionKind::Error,
-            ffi::DemInstructionKind::SHIFT_DETECTORS => DemInstructionKind::ShiftDetectors,
-            ffi::DemInstructionKind::DETECTOR => DemInstructionKind::Detector,
-            ffi::DemInstructionKind::LOGICAL_OBSERVABLE => DemInstructionKind::LogicalObservable,
-            ffi::DemInstructionKind::REPEAT_BLOCK => DemInstructionKind::RepeatBlock,
-            _ => panic!("unknown DemInstructionKind value"),
-        }
-    }
-}
-
-impl TryFrom<ffi::DemInstructionOwned> for DemInstruction {
-    type Error = StimError;
-
-    fn try_from(raw: ffi::DemInstructionOwned) -> Result<Self, Self::Error> {
-        let targets = raw.targets.into_iter().map(DemTarget::from).collect();
-        let repeat = if raw.kind == ffi::DemInstructionKind::REPEAT_BLOCK {
-            let body = raw
-                .body
-                .into_iter()
-                .map(DemInstruction::try_from)
-                .collect::<Result<Vec<_>, _>>()?;
-            Some(RepeatBlock {
-                repeat_count: raw.repeat_count,
-                body,
-            })
-        } else {
-            None
-        };
-        Ok(Self {
-            kind: raw.kind.into(),
-            args: raw.args,
-            targets,
-            tag: bytes_to_string(raw.tag),
-            repeat,
-        })
-    }
-}
-
 impl From<ffi::DemError> for DemError {
     fn from(raw: ffi::DemError) -> Self {
         Self {

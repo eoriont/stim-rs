@@ -1,6 +1,6 @@
 use crate::circuit::Circuit;
 use crate::ffi;
-use crate::shot_data::path_to_str;
+use crate::shot_data::{path_to_str, SampleFormat};
 use crate::{BitTable, StimError};
 use cxx::UniquePtr;
 use std::fmt;
@@ -19,31 +19,18 @@ pub struct DetectorSampleOptions {
 }
 
 /// Options for [`CompiledDetectorSampler::sample_write`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DetectorSampleWriteOptions {
-    /// Output format for detection events (`"01"`, `"b8"`, `"r8"`, `"ptb64"`, `"hits"`, `"dets"`).
-    /// Defaults to `"01"`.
-    pub format: String,
+    /// Output format for detection events. Defaults to [`SampleFormat::Format01`].
+    pub format: SampleFormat,
     /// Optional separate output file path for observable flips.
     pub obs_out_filepath: Option<PathBuf>,
-    /// Output format for `obs_out_filepath`. Defaults to `"01"`.
-    pub obs_out_format: String,
+    /// Output format for `obs_out_filepath`. Defaults to [`SampleFormat::Format01`].
+    pub obs_out_format: SampleFormat,
     /// When true, prepends observable flips before detection events in the main output file.
     pub prepend_observables: bool,
     /// When true, appends observable flips after detection events in the main output file.
     pub append_observables: bool,
-}
-
-impl Default for DetectorSampleWriteOptions {
-    fn default() -> Self {
-        Self {
-            format: "01".to_owned(),
-            obs_out_filepath: None,
-            obs_out_format: "01".to_owned(),
-            prepend_observables: false,
-            append_observables: false,
-        }
-    }
 }
 
 /// An analyzed stabilizer circuit whose detection events and observable flips can be
@@ -325,7 +312,7 @@ impl CompiledDetectorSampler {
     ///     3,
     ///     &path,
     ///     DetectorSampleWriteOptions {
-    ///         format: "dets".into(),
+    ///         format: SampleFormat::Dets,
     ///         ..Default::default()
     ///     },
     /// )?;
@@ -349,12 +336,12 @@ impl CompiledDetectorSampler {
             self.inner.pin_mut(),
             shots,
             path_str,
-            &options.format,
+            options.format.as_str(),
             options.prepend_observables,
             options.append_observables,
             has_obs_out,
             obs_path_str,
-            &options.obs_out_format,
+            options.obs_out_format.as_str(),
         )?;
         Ok(())
     }

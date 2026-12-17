@@ -56,8 +56,15 @@ fn main() {
         .flag_if_supported("-fno-strict-aliasing")
         .flag_if_supported("-Wno-unused-parameter")
         .flag_if_supported("-Wno-deprecated-copy")
-        .include("include")
-        .include("stim/src");
+        .include("include");
+    if target.contains("msvc") {
+        bridge.include("stim/src");
+    } else {
+        // Treat upstream Stim headers as system includes so warnings inside `stim/src`
+        // (such as -Wmissing-field-initializers in template instantiations) do not fire,
+        // while keeping warnings enabled for our own shim code.
+        bridge.flag("-isystem").flag("stim/src");
+    }
 
     // The shim instantiates Stim templates, so it must agree with libstim about the SIMD width.
     // These flags mirror MACHINE_FLAG in stim/CMakeLists.txt.
