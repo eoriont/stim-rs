@@ -138,7 +138,25 @@ impl CompiledDemSampler {
                 Some(table) => (true, table.as_bytes(), table.rows(), table.cols()),
                 None => (false, &[][..], 0, 0),
             };
-        let raw = dem_ops::dem_ops_sampler_sample(
+        let det_bytes = shots
+            .checked_mul(self.num_detectors.div_ceil(8))
+            .ok_or_else(|| StimError::InvalidArgument("detector buffer size overflowed".into()))?;
+        let obs_bytes = shots
+            .checked_mul(self.num_observables.div_ceil(8))
+            .ok_or_else(|| {
+                StimError::InvalidArgument("observable buffer size overflowed".into())
+            })?;
+        let err_bytes = if options.return_errors {
+            shots
+                .checked_mul(self.num_errors.div_ceil(8))
+                .ok_or_else(|| StimError::InvalidArgument("error buffer size overflowed".into()))?
+        } else {
+            0
+        };
+        let mut det_buf = vec![0u8; det_bytes];
+        let mut obs_buf = vec![0u8; obs_bytes];
+        let mut err_buf = vec![0u8; err_bytes];
+        dem_ops::dem_ops_sampler_sample_into_packed(
             self.inner.pin_mut(),
             shots,
             options.return_errors,
@@ -146,11 +164,14 @@ impl CompiledDemSampler {
             replay_bytes,
             replay_rows,
             replay_cols,
+            &mut det_buf,
+            &mut obs_buf,
+            &mut err_buf,
         )?;
-        let det_data = BitTable::from_packed(shots, self.num_detectors, raw.det_data)?;
-        let obs_data = BitTable::from_packed(shots, self.num_observables, raw.obs_data)?;
-        let err_data = if raw.has_err {
-            Some(BitTable::from_packed(shots, self.num_errors, raw.err_data)?)
+        let det_data = BitTable::from_packed(shots, self.num_detectors, det_buf)?;
+        let obs_data = BitTable::from_packed(shots, self.num_observables, obs_buf)?;
+        let err_data = if options.return_errors {
+            Some(BitTable::from_packed(shots, self.num_errors, err_buf)?)
         } else {
             None
         };

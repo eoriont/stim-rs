@@ -30,13 +30,6 @@ mod bridge {
         coord_shift: Vec<f64>,
     }
 
-    struct DemOpsSampleBatch {
-        det_data: Vec<u8>,
-        obs_data: Vec<u8>,
-        err_data: Vec<u8>,
-        has_err: bool,
-    }
-
     #[allow(dead_code)]
     unsafe extern "C++" {
         include!("stim_rs/dem_ops.h");
@@ -162,7 +155,8 @@ mod bridge {
         fn dem_ops_sampler_num_detectors(sampler: &DemSamplerHandle) -> u64;
         fn dem_ops_sampler_num_observables(sampler: &DemSamplerHandle) -> u64;
         fn dem_ops_sampler_num_errors(sampler: &DemSamplerHandle) -> u64;
-        fn dem_ops_sampler_sample(
+        #[allow(clippy::too_many_arguments)]
+        fn dem_ops_sampler_sample_into_packed(
             sampler: Pin<&mut DemSamplerHandle>,
             shots: usize,
             return_errors: bool,
@@ -170,7 +164,10 @@ mod bridge {
             replay_bytes: &[u8],
             replay_rows: usize,
             replay_cols: usize,
-        ) -> Result<DemOpsSampleBatch>;
+            det_out: &mut [u8],
+            obs_out: &mut [u8],
+            err_out: &mut [u8],
+        ) -> Result<()>;
         #[allow(clippy::too_many_arguments)]
         fn dem_ops_sampler_sample_write(
             sampler: Pin<&mut DemSamplerHandle>,

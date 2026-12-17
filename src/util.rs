@@ -19,7 +19,7 @@ pub(crate) fn matrix_from_flat(flat: Vec<u8>, rows: usize, cols: usize) -> Vec<V
     (0..rows)
         .map(|_| {
             (0..cols)
-                .map(|_| (iter.next().unwrap_or_default() != 0))
+                .map(|_| iter.next().unwrap_or_default() != 0)
                 .collect()
         })
         .collect()

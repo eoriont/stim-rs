@@ -21,9 +21,10 @@ struct SamplingShotReadSeparateResult;
 
 struct CompiledMeasurementSamplerHandle {
     stim::simd_bits<W> ref_sample;
+    stim::CircuitStats circuit_stats;
     stim::Circuit circuit;
     bool skip_reference_sample;
-    std::mt19937_64 rng;
+    stim::FrameSimulator<W> frame_sim;
 
     CompiledMeasurementSamplerHandle(
         stim::simd_bits<W> ref_sample,

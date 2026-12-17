@@ -31,6 +31,12 @@ fn main() {
     let mut cmake_config = cmake::Config::new("stim");
     cmake_config.profile("Release");
     cmake_config.define("BUILD_SHARED_LIBS", "OFF");
+    cmake_config.define("CMAKE_DISABLE_FIND_PACKAGE_GTest", "ON");
+    cmake_config.define("GTest_FOUND", "FALSE");
+    cmake_config.define("CMAKE_DISABLE_FIND_PACKAGE_pybind11", "ON");
+    cmake_config.define("pybind11_FOUND", "FALSE");
+    cmake_config.define("CMAKE_DISABLE_FIND_PACKAGE_Python", "ON");
+    cmake_config.define("Python_FOUND", "FALSE");
     if let Some(width) = simd_width.as_deref() {
         cmake_config.define("SIMD_WIDTH", width);
     }
@@ -53,9 +59,11 @@ fn main() {
     bridge
         .files(BRIDGES.iter().map(|b| format!("src/ffi/{b}.cc")))
         .std("c++20")
+        .define("NDEBUG", None)
         .flag_if_supported("-fno-strict-aliasing")
         .flag_if_supported("-Wno-unused-parameter")
         .flag_if_supported("-Wno-deprecated-copy")
+        .flag_if_supported("-Wno-missing-field-initializers")
         .include("include")
         .include("stim/src");
 

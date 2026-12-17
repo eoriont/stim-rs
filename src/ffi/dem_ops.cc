@@ -7,6 +7,7 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <set>
 #include <sstream>
@@ -257,26 +258,29 @@ std::string format_coord_list(const std::vector<double> &coords) {
     return ss.str();
 }
 
-// Transposes a (num_items, num_stripes) simd_bit_table into a shot-major bit-packed
-// vector of shape (shots, ceil(num_items / 8)) with little-endian bit order per byte.
-rust::Vec<uint8_t> transpose_table_to_bit_packed(
-    const stim::simd_bit_table<W> &table, size_t num_items, size_t shots) {
+// Transposes a (num_items, num_stripes) simd_bit_table directly into a caller-provided
+// shot-major bit-packed buffer of shape (shots, ceil(num_items / 8)) (little-endian bit order).
+void transpose_table_into_bit_packed(
+    const stim::simd_bit_table<W> &table,
+    size_t num_items,
+    size_t shots,
+    rust::Slice<uint8_t> out) {
     size_t row_bytes = (num_items + 7) / 8;
-    rust::Vec<uint8_t> out;
-    if (num_items == 0 || shots == 0) {
-        return out;
-    }
     size_t total_bytes = shots * row_bytes;
-    out.reserve(total_bytes);
-    for (size_t i = 0; i < total_bytes; ++i) {
-        out.push_back(0);
+    if (out.size() != total_bytes) {
+        std::stringstream ss;
+        ss << "Expected output buffer of " << total_bytes << " bytes, got " << out.size() << ".";
+        throw std::invalid_argument(ss.str());
+    }
+    if (num_items == 0 || shots == 0) {
+        return;
     }
 
     uint8_t *base = out.data();
     std::array<uint64_t, 64> transpose_buffer;
     for (size_t b0 = 0; b0 < num_items; b0 += 64) {
+        size_t n0 = std::min(size_t{64}, num_items - b0);
         for (size_t b1 = 0; b1 < shots; b1 += 64) {
-            size_t n0 = std::min(size_t{64}, num_items - b0);
             size_t n1 = std::min(size_t{64}, shots - b1);
 
             for (size_t d0 = 0; d0 < n0; ++d0) {
@@ -289,17 +293,26 @@ rust::Vec<uint8_t> transpose_table_to_bit_packed(
             stim::inplace_transpose_64x64(transpose_buffer.data(), 1);
 
             uint8_t *row_out = base + b1 * row_bytes + (b0 / 8);
-            for (size_t d1 = 0; d1 < n1; ++d1) {
-                uint8_t *cell_out = row_out;
-                for (size_t d0 = 0; d0 < n0; d0 += 8) {
-                    *cell_out = static_cast<uint8_t>((transpose_buffer[d1] >> d0) & 0xFF);
-                    cell_out += 1;
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+            if (n0 == 64) {
+                for (size_t d1 = 0; d1 < n1; ++d1) {
+                    std::memcpy(row_out, &transpose_buffer[d1], 8);
+                    row_out += row_bytes;
                 }
-                row_out += row_bytes;
+            } else
+#endif
+            {
+                for (size_t d1 = 0; d1 < n1; ++d1) {
+                    uint8_t *cell_out = row_out;
+                    uint64_t word = transpose_buffer[d1];
+                    for (size_t d0 = 0; d0 < n0; d0 += 8) {
+                        *cell_out++ = static_cast<uint8_t>((word >> d0) & 0xFF);
+                    }
+                    row_out += row_bytes;
+                }
             }
         }
     }
-    return out;
 }
 
 void build_stim_targets(
@@ -706,14 +719,17 @@ uint64_t dem_ops_sampler_num_errors(const DemSamplerHandle &sampler) {
     return sampler.sampler.num_errors;
 }
 
-DemOpsSampleBatch dem_ops_sampler_sample(
+void dem_ops_sampler_sample_into_packed(
     DemSamplerHandle &handle,
     size_t shots,
     bool return_errors,
     bool has_replay,
     rust::Slice<const uint8_t> replay_bytes,
     size_t replay_rows,
-    size_t replay_cols) {
+    size_t replay_cols,
+    rust::Slice<uint8_t> det_out,
+    rust::Slice<uint8_t> obs_out,
+    rust::Slice<uint8_t> err_out) {
     auto &s = handle.sampler;
     size_t num_det = static_cast<size_t>(s.num_detectors);
     size_t num_obs = static_cast<size_t>(s.num_observables);
@@ -736,10 +752,8 @@ DemOpsSampleBatch dem_ops_sampler_sample(
         }
     }
 
-    DemOpsSampleBatch out;
-    out.has_err = return_errors;
     if (shots == 0) {
-        return out;
+        return;
     }
 
     s.set_min_stripes(shots);
@@ -768,12 +782,11 @@ DemOpsSampleBatch dem_ops_sampler_sample(
 
     s.resample(has_replay);
 
-    out.det_data = transpose_table_to_bit_packed(s.det_buffer, num_det, shots);
-    out.obs_data = transpose_table_to_bit_packed(s.obs_buffer, num_obs, shots);
+    transpose_table_into_bit_packed(s.det_buffer, num_det, shots, det_out);
+    transpose_table_into_bit_packed(s.obs_buffer, num_obs, shots, obs_out);
     if (return_errors) {
-        out.err_data = transpose_table_to_bit_packed(s.err_buffer, num_err, shots);
+        transpose_table_into_bit_packed(s.err_buffer, num_err, shots, err_out);
     }
-    return out;
 }
 
 void dem_ops_sampler_sample_write(

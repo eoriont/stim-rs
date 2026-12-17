@@ -74,6 +74,10 @@ pub use tableau::*;
 #[allow(unused_imports)]
 pub use tableau_simulator::*;
 
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+extern "C" {}
+
 #[cfg(test)]
 mod tests {
     use super::*;

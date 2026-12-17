@@ -1,11 +1,29 @@
 [package]
 name = "stim-rs"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "Apache-2.0"
 description = "Native Rust bindings for the Stim stabilizer circuit simulator."
 repository = "https://github.com/eoriont/stim-rs"
 readme = "README.md"
+include = [
+    "/Cargo.toml",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/build.rs",
+    "/include/**",
+    "/src/**",
+    "/examples/**",
+    "/benches/surface_code_bench.rs",
+    "/stim/CMakeLists.txt",
+    "/stim/LICENSE",
+    "/stim/file_lists/**",
+    "/stim/src/**",
+    "!/stim/src/**/*.test.cc",
+    "!/stim/src/**/*.test.h",
+    "!/stim/src/**/*.pybind.cc",
+    "!/stim/src/**/*.pybind.h",
+]
 
 [dependencies]
 cxx = "=1.0.182"
@@ -17,3 +35,8 @@ cxx-build = "=1.0.182"
 
 [dev-dependencies]
 fusion-blossom = { version = "0.2.12", default-features = false }
+
+[[bench]]
+name = "surface_code_bench"
+harness = false
+test = false
