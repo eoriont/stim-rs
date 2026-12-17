@@ -351,6 +351,7 @@ std::unique_ptr<CliffordStringHandle> gates_clifford_string_from_gates(
 
 std::unique_ptr<CliffordStringHandle> gates_clifford_string_random(
     size_t num_qubits, uint64_t seed, bool use_seed) {
+    guard::check_clifford(num_qubits, "A CliffordString of this many qubits");
     auto rng = make_rng(seed, use_seed);
     return std::make_unique<CliffordStringHandle>(
         CliffordStringHandle{stim::CliffordString<W>::random(num_qubits, rng)});
@@ -493,10 +494,14 @@ void gates_clifford_string_ipow(CliffordStringHandle &c, int64_t power) {
 
 std::unique_ptr<CliffordStringHandle> gates_clifford_string_add(
     const CliffordStringHandle &lhs, const CliffordStringHandle &rhs) {
+    guard::check_clifford(
+        guard::sat_add(lhs.value.num_qubits, rhs.value.num_qubits), "The concatenated CliffordString");
     return std::make_unique<CliffordStringHandle>(CliffordStringHandle{lhs.value + rhs.value});
 }
 
 void gates_clifford_string_iadd(CliffordStringHandle &lhs, const CliffordStringHandle &rhs) {
+    guard::check_clifford(
+        guard::sat_add(lhs.value.num_qubits, rhs.value.num_qubits), "The concatenated CliffordString");
     lhs.value += rhs.value;
 }
 
@@ -511,10 +516,12 @@ void gates_clifford_string_imul(CliffordStringHandle &lhs, const CliffordStringH
 
 std::unique_ptr<CliffordStringHandle> gates_clifford_string_repeat(
     const CliffordStringHandle &c, size_t repetitions) {
+    guard::check_clifford(guard::sat_mul(c.value.num_qubits, repetitions), "The repeated CliffordString");
     return std::make_unique<CliffordStringHandle>(CliffordStringHandle{c.value * repetitions});
 }
 
 void gates_clifford_string_irepeat(CliffordStringHandle &c, size_t repetitions) {
+    guard::check_clifford(guard::sat_mul(c.value.num_qubits, repetitions), "The repeated CliffordString");
     c.value *= repetitions;
 }
 

@@ -280,6 +280,7 @@ std::unique_ptr<DetectorErrorModelHandle> circuit_analysis_detector_error_model(
     double approximate_disjoint_errors,
     bool ignore_decomposition_failures,
     bool block_decomposition_from_introducing_remnant_edges) {
+    guard::check_observable_indices(circuit.circuit);
     auto dem = stim::ErrorAnalyzer::circuit_to_detector_error_model(
         circuit.circuit,
         decompose_errors,
@@ -294,6 +295,7 @@ std::unique_ptr<DetectorErrorModelHandle> circuit_analysis_detector_error_model(
 rust::Vec<RawExplainedError> circuit_analysis_explain_errors(
     const CircuitHandle &circuit,
     bool reduce_to_one_representative_error) {
+    guard::check_observable_indices(circuit.circuit);
     auto explained = stim::ErrorMatcher::explain_errors_from_circuit(
         circuit.circuit, nullptr, reduce_to_one_representative_error);
     return to_raw_explained_errors(explained);
@@ -303,6 +305,7 @@ rust::Vec<RawExplainedError> circuit_analysis_explain_errors_filtered(
     const CircuitHandle &circuit,
     const DetectorErrorModelHandle &dem_filter,
     bool reduce_to_one_representative_error) {
+    guard::check_observable_indices(circuit.circuit);
     auto explained = stim::ErrorMatcher::explain_errors_from_circuit(
         circuit.circuit, &dem_filter.dem, reduce_to_one_representative_error);
     return to_raw_explained_errors(explained);
@@ -312,6 +315,7 @@ rust::Vec<RawExplainedError> circuit_analysis_shortest_graphlike_error(
     const CircuitHandle &circuit,
     bool ignore_ungraphlike_errors,
     bool canonicalize_circuit_errors) {
+    guard::check_observable_indices(circuit.circuit);
     stim::DetectorErrorModel dem = stim::ErrorAnalyzer::circuit_to_detector_error_model(
         circuit.circuit, !ignore_ungraphlike_errors, true, false, 1, false, false);
     stim::DetectorErrorModel filter =
@@ -327,6 +331,7 @@ rust::Vec<RawExplainedError> circuit_analysis_search_undetectable_logical_errors
     size_t dont_explore_edges_with_degree_above,
     bool dont_explore_edges_increasing_symptom_degree,
     bool canonicalize_circuit_errors) {
+    guard::check_observable_indices(circuit.circuit);
     stim::DetectorErrorModel dem = stim::ErrorAnalyzer::circuit_to_detector_error_model(
         circuit.circuit, false, true, false, 1, false, false);
     stim::DetectorErrorModel filter = stim::find_undetectable_logical_error(
@@ -342,6 +347,7 @@ rust::Vec<RawExplainedError> circuit_analysis_search_undetectable_logical_errors
 rust::String circuit_analysis_shortest_error_sat_problem(
     const CircuitHandle &circuit,
     rust::Str format) {
+    guard::check_observable_indices(circuit.circuit);
     stim::DetectorErrorModel dem = stim::ErrorAnalyzer::circuit_to_detector_error_model(
         circuit.circuit, false, true, false, 1, false, false);
     std::string_view fmt(format.data(), format.size());
@@ -352,6 +358,7 @@ rust::String circuit_analysis_likeliest_error_sat_problem(
     const CircuitHandle &circuit,
     int32_t quantization,
     rust::Str format) {
+    guard::check_observable_indices(circuit.circuit);
     stim::DetectorErrorModel dem = stim::ErrorAnalyzer::circuit_to_detector_error_model(
         circuit.circuit, false, true, false, 1, false, false);
     std::string_view fmt(format.data(), format.size());
@@ -361,6 +368,7 @@ rust::String circuit_analysis_likeliest_error_sat_problem(
 std::unique_ptr<CircuitHandle> circuit_analysis_missing_detectors(
     const CircuitHandle &circuit,
     bool unknown_input) {
+    guard::check_observable_indices(circuit.circuit);
     // Validate measurement record lookbacks before calling stim::missing_detectors,
     // which indexes without bounds checking on rec_offset() + measurement_offset.
     uint64_t measurement_offset = 0;
@@ -389,6 +397,7 @@ std::unique_ptr<DetectingRegionsHandle> circuit_analysis_detecting_regions(
     bool use_ticks,
     rust::Slice<const uint64_t> ticks,
     bool ignore_anticommutation_errors) {
+    guard::check_observable_indices(circuit.circuit);
     auto stats = circuit.circuit.compute_stats();
     std::set<stim::DemTarget> included_target_set;
     auto add_all_dets = [&]() {

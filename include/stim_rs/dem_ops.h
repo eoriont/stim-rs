@@ -78,8 +78,6 @@ rust::String dem_ops_layout_str(const DetectorErrorModelHandle &model);
 rust::String dem_ops_hint_str(const DetectorErrorModelHandle &model);
 std::unique_ptr<DetectorErrorModelHandle> dem_ops_shortest_graphlike_error(
     const DetectorErrorModelHandle &model, bool ignore_ungraphlike_errors);
-std::unique_ptr<DetectorErrorModelHandle> dem_ops_from_file(rust::Str path);
-void dem_ops_append_from_file(DetectorErrorModelHandle &model, rust::Str path);
 void dem_ops_append_instruction(
     DetectorErrorModelHandle &model,
     uint8_t kind,

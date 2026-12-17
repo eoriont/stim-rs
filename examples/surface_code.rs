@@ -56,7 +56,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let used_edges = solver.solve_subgraph(&syndrome);
         let mut predicted_mask = 0u64;
         for edge_idx in used_edges.iter().copied() {
-            predicted_mask ^= edge_masks[edge_idx as usize];
+            predicted_mask ^= edge_masks[edge_idx];
         }
         if predicted_mask != actual_mask {
             logical_failures += 1;

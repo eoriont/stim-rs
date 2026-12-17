@@ -82,7 +82,7 @@ mod bridge {
         fn pauli_imul_repeat(lhs: Pin<&mut PauliStringHandle>, power: usize) -> Result<()>;
         fn pauli_neg(p: &PauliStringHandle) -> UniquePtr<PauliStringHandle>;
 
-        fn pauli_to_tableau(p: &PauliStringHandle) -> UniquePtr<TableauHandle>;
+        fn pauli_to_tableau(p: &PauliStringHandle) -> Result<UniquePtr<TableauHandle>>;
         fn pauli_to_numpy(p: &PauliStringHandle, bit_packed: bool) -> PauliNumpyBits;
         fn pauli_from_numpy_bool(
             xs: &[u8],

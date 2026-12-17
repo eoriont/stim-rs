@@ -153,12 +153,31 @@ void pack_simd_table_into(
     }
 }
 
+/// Checks that `ensure_safe_to_do_circuit_with_stats(stats)` can allocate what it would grow to.
+/// Upstream doubles each record's size and multiplies by the batch size without overflow checks.
+void check_flip_growth(const stim::FrameSimulator<stimrs::W> &sim, const stim::CircuitStats &stats) {
+    using namespace stimrs::guard;
+    uint64_t measurements = sat_add(sim.m_record.stored, stats.num_measurements);
+    uint64_t detectors = sat_add(sim.det_record.stored, stats.num_detectors);
+    if (measurements > (uint64_t{1} << 62) || detectors > (uint64_t{1} << 62)) {
+        throw std::invalid_argument("Too many measurements or detectors for the flip simulator.");
+    }
+    check_frame_simulation(
+        sat_mul(stats.num_qubits, 2),
+        sat_mul(measurements, 2),
+        sim.keeping_detection_data ? sat_mul(detectors, 2) : 0,
+        sim.keeping_detection_data ? sat_mul(stats.num_observables, 2) : 0,
+        sim.batch_size,
+        "Growing the flip simulator this much");
+}
+
 }  // namespace
 
 namespace stimrs {
 
 std::unique_ptr<FlipSimulatorHandle> flip_sim_new(
     size_t batch_size, bool disable_stabilizer_randomization, uint32_t num_qubits, uint64_t seed, bool use_seed) {
+    guard::check_frame_simulation(num_qubits, 0, 0, 0, batch_size, "A flip simulator with this batch size");
     stim::FrameSimulator<W> sim(
         stim::CircuitStats{
             0,  // num_detectors
@@ -214,6 +233,7 @@ std::unique_ptr<FlipSimulatorHandle> flip_sim_copy(
 }
 
 void flip_sim_do_circuit(FlipSimulatorHandle &sim, const CircuitHandle &circuit) {
+    check_flip_growth(sim.sim, circuit.circuit.compute_stats());
     sim.sim.safe_do_circuit(circuit.circuit);
 }
 
@@ -228,6 +248,7 @@ void flip_sim_do_circuit_repeated(FlipSimulatorHandle &sim, const CircuitHandle 
             repetitions > (std::numeric_limits<uint64_t>::max() - sim.sim.det_record.stored) / stats.num_detectors) {
             throw std::overflow_error("Detector count overflow in repeated circuit.");
         }
+        check_flip_growth(sim.sim, stats.repeated(repetitions));
     }
     sim.sim.safe_do_circuit(circuit.circuit, repetitions);
 }
@@ -247,6 +268,7 @@ void flip_sim_do_instruction(FlipSimulatorHandle &sim, const RawInstruction &ins
     stim::CircuitInstruction inst(
         gate.id, args, targets, std::string_view(instruction.tag.data(), instruction.tag.size()));
     inst.validate();
+    check_flip_growth(sim.sim, inst.compute_stats(nullptr));
     sim.sim.safe_do_instruction(inst);
 }
 
@@ -263,6 +285,7 @@ void flip_sim_set_pauli_flip(FlipSimulatorHandle &sim, uint8_t pauli, uint32_t q
     if (qubit_index >= sim.sim.num_qubits) {
         stim::CircuitStats stats{};
         stats.num_qubits = qubit_index + 1;
+        check_flip_growth(sim.sim, stats);
         sim.sim.ensure_safe_to_do_circuit_with_stats(stats);
     }
     uint8_t p = pauli ^ (pauli >> 1);
@@ -307,6 +330,7 @@ void flip_sim_broadcast_pauli_errors(
     size_t mask_batch_size = mask_cols;
     stim::CircuitStats stats{};
     stats.num_qubits = mask_num_qubits;
+    check_flip_growth(sim.sim, stats);
     sim.sim.ensure_safe_to_do_circuit_with_stats(stats);
 
     bool p_x = ((0b0110u >> pauli) & 1u) != 0;
@@ -362,6 +386,9 @@ void flip_sim_append_measurement_flips(
     if (packed.size() != num_measurements * row_bytes) {
         throw std::invalid_argument("Measurement flip packed byte length mismatch.");
     }
+    stim::CircuitStats stats{};
+    stats.num_measurements = num_measurements;
+    check_flip_growth(sim.sim, stats);
     uint8_t tail_mask = (batch_size & 7) ? static_cast<uint8_t>((1u << (batch_size & 7)) - 1) : 0xFFu;
     for (size_t k = 0; k < num_measurements; k++) {
         auto r = sim.sim.m_record.record_zero_result_to_edit();
@@ -489,6 +516,7 @@ void flip_sim_export_table_into(
 
 rust::Vec<uint8_t> flip_sim_generate_bernoulli_unpacked(FlipSimulatorHandle &sim, size_t num_samples, float p) {
     check_probability(p);
+    guard::check_bytes(num_samples, "This many samples");
     rust::Vec<uint8_t> out;
     out.reserve(num_samples);
     uint64_t stack[64];
@@ -504,6 +532,7 @@ rust::Vec<uint8_t> flip_sim_generate_bernoulli_unpacked(FlipSimulatorHandle &sim
 
 rust::Vec<uint8_t> flip_sim_generate_bernoulli_bit_packed(FlipSimulatorHandle &sim, size_t num_samples, float p) {
     check_probability(p);
+    guard::check_bits(num_samples, "This many samples");
     size_t num_bytes = (num_samples + 7) / 8;
     rust::Vec<uint8_t> out;
     if (num_bytes == 0) {
@@ -525,6 +554,7 @@ rust::Vec<uint8_t> flip_sim_generate_bernoulli_bit_packed(FlipSimulatorHandle &s
 void flip_sim_generate_bernoulli_bit_packed_into(
     FlipSimulatorHandle &sim, size_t num_samples, float p, rust::Slice<uint8_t> out) {
     check_probability(p);
+    guard::check_bits(num_samples, "This many samples");
     size_t num_bytes = (num_samples + 7) / 8;
     if (out.size() != num_bytes) {
         std::stringstream ss;

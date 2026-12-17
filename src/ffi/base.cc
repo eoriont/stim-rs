@@ -1,6 +1,9 @@
 #include "stim_rs/shim.h"
 #include "stim-rs/src/ffi/base.rs.h"
 
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <random>
 #include <set>
@@ -36,7 +39,6 @@ using stimrs::DemInstructionKind;
 using stimrs::DemInstructionOwned;
 using stimrs::DemTargetKind;
 using stimrs::DemTargetOwned;
-using stimrs::DetectorErrorModelInfo;
 
 namespace {
 
@@ -47,21 +49,6 @@ auto handle_errors(Fn &&fn) {
     } catch (...) {
         throw;
     }
-}
-
-std::string format_coord_list(const std::vector<double> &coords) {
-    std::stringstream ss;
-    ss << "[";
-    bool first = true;
-    for (double value : coords) {
-        if (!first) {
-            ss << ", ";
-        }
-        ss << value;
-        first = false;
-    }
-    ss << "]";
-    return ss.str();
 }
 
 template <size_t W>
@@ -254,7 +241,9 @@ DetectorErrorModelHandle::DetectorErrorModelHandle(stim::DetectorErrorModel dem)
 
 std::unique_ptr<CircuitHandle> circuit_from_text(rust::Str text) {
     return handle_errors([&]() {
+        guard::check_text_nesting(text.data(), text.size(), "Circuit text");
         Circuit parsed{std::string(text.data(), text.size())};
+        guard::check_circuit_args(parsed, "Circuit text");
         return std::make_unique<CircuitHandle>(std::move(parsed));
     });
 }
@@ -290,41 +279,13 @@ rust::Vec<uint8_t> circuit_reference_sample(const CircuitHandle &circuit, bool b
     });
 }
 
-ReferenceSignsRaw circuit_reference_signs(const CircuitHandle &circuit, bool bit_packed) {
-    return handle_errors([&]() {
-        ReferenceSignsRaw out;
-        auto ref = TableauSimulator<stim::MAX_BITWORD_WIDTH>::reference_sample_circuit(circuit.circuit);
-        size_t num_detectors = circuit.circuit.count_detectors();
-        size_t num_observables = circuit.circuit.count_observables();
-        stim::simd_bits<stim::MAX_BITWORD_WIDTH> detector_signs(num_detectors);
-        stim::simd_bits<stim::MAX_BITWORD_WIDTH> observable_signs(num_observables);
-        size_t measurement_cursor = 0;
-        size_t detector_index = 0;
-        circuit.circuit.for_each_operation([&](const CircuitInstruction &inst) {
-            if (inst.gate_type == GateType::DETECTOR || inst.gate_type == GateType::OBSERVABLE_INCLUDE) {
-                stim::bit_ref dest = inst.gate_type == GateType::DETECTOR
-                                         ? detector_signs[detector_index++]
-                                         : observable_signs[static_cast<size_t>(inst.args[0])];
-                for (const auto &target : inst.targets) {
-                    if (target.is_measurement_record_target()) {
-                        dest ^= ref[measurement_cursor + target.value()];
-                    }
-                }
-            } else {
-                measurement_cursor += inst.count_measurement_results();
-            }
-        });
-        out.detectors = copy_bits_to_vec(detector_signs, num_detectors, bit_packed);
-        out.observables = copy_bits_to_vec(observable_signs, num_observables, bit_packed);
-        return out;
-    });
-}
 
 DetectorErrorModelFlat circuit_detector_error_model(const CircuitHandle &circuit, bool decompose_errors) {
     return handle_errors([&]() {
         stim::DemOptions options;
         options.decompose_errors = decompose_errors;
         options.flatten_loops = true;
+        guard::check_observable_indices(circuit.circuit);
         auto dem = stim::circuit_to_dem(circuit.circuit, options);
         DetectorErrorModelFlat out;
         out.num_detectors = dem.count_detectors();
@@ -355,6 +316,7 @@ SampledDetectionEvents circuit_sample_detection_events(
     const CircuitHandle &circuit, uint64_t shots, uint64_t seed, bool use_seed) {
     return handle_errors([&]() {
         size_t shot_count = expect_size_fits_u64(shots);
+        guard::check_frame_simulation(circuit.circuit, shot_count, "Sampling this many shots");
         std::mt19937_64 rng = make_rng(seed, use_seed);
         auto tables = stim::sample_batch_detection_events<stim::MAX_BITWORD_WIDTH>(circuit.circuit, shot_count, rng);
         SampledDetectionEvents out;
@@ -369,6 +331,7 @@ SampledDetectionEvents circuit_sample_detection_events(
 
 std::unique_ptr<DetectorErrorModelHandle> detector_error_model_from_text(rust::Str text) {
     return handle_errors([&]() {
+        guard::check_text_nesting(text.data(), text.size(), "Detector error model text");
         stim::DetectorErrorModel dem(std::string(text.data(), text.size()));
         return std::make_unique<DetectorErrorModelHandle>(std::move(dem));
     });
@@ -383,6 +346,7 @@ std::unique_ptr<DetectorErrorModelHandle> detector_error_model_from_circuit(
     return handle_errors([&]() {
         stim::DemOptions options;
         options.decompose_errors = decompose_errors;
+        guard::check_observable_indices(circuit.circuit);
         auto dem = stim::circuit_to_dem(circuit.circuit, options);
         return std::make_unique<DetectorErrorModelHandle>(std::move(dem));
     });
@@ -392,58 +356,19 @@ std::unique_ptr<DetectorErrorModelHandle> detector_error_model_clone(const Detec
     return std::make_unique<DetectorErrorModelHandle>(model.dem);
 }
 
-std::unique_ptr<DetectorErrorModelHandle> detector_error_model_add(
-    const DetectorErrorModelHandle &lhs, const DetectorErrorModelHandle &rhs) {
-    return std::make_unique<DetectorErrorModelHandle>(lhs.dem + rhs.dem);
-}
 
-std::unique_ptr<DetectorErrorModelHandle> detector_error_model_mul(
-    const DetectorErrorModelHandle &model, uint64_t reps) {
-    return std::make_unique<DetectorErrorModelHandle>(model.dem * reps);
-}
 
-std::unique_ptr<DetectorErrorModelHandle> detector_error_model_without_tags(const DetectorErrorModelHandle &model) {
-    return std::make_unique<DetectorErrorModelHandle>(model.dem.without_tags());
-}
 
-std::unique_ptr<DetectorErrorModelHandle> detector_error_model_flattened(const DetectorErrorModelHandle &model) {
-    return std::make_unique<DetectorErrorModelHandle>(model.dem.flattened());
-}
 
-std::unique_ptr<DetectorErrorModelHandle> detector_error_model_rounded(
-    const DetectorErrorModelHandle &model, uint8_t digits) {
-    return std::make_unique<DetectorErrorModelHandle>(model.dem.rounded(digits));
-}
 
-uint64_t detector_error_model_num_detectors(const DetectorErrorModelHandle &model) {
-    return model.dem.count_detectors();
-}
 
-uint64_t detector_error_model_num_observables(const DetectorErrorModelHandle &model) {
-    return model.dem.count_observables();
-}
 
-uint64_t detector_error_model_total_detector_shift(const DetectorErrorModelHandle &model) {
-    return model.dem.total_detector_shift();
-}
 
 rust::String detector_error_model_str(const DetectorErrorModelHandle &model) {
     return model.dem.str();
 }
 
-DetectorErrorModelInfo detector_error_model_instructions(const DetectorErrorModelHandle &model) {
-    DetectorErrorModelInfo info;
-    convert_instruction_list(model.dem, model.dem.instructions, info.instructions);
-    return info;
-}
 
-DetectorErrorModelInfo detector_error_model_flattened_instructions(const DetectorErrorModelHandle &model) {
-    DetectorErrorModelInfo info;
-    model.dem.iter_flatten_error_instructions([&](const stim::DemInstruction &inst) {
-        info.instructions.push_back(convert_instruction(model.dem, inst));
-    });
-    return info;
-}
 
 bool detector_error_model_eq(const DetectorErrorModelHandle &lhs, const DetectorErrorModelHandle &rhs) {
     return lhs.dem == rhs.dem;
@@ -530,53 +455,22 @@ void detector_error_model_append_logical_observable(
 void detector_error_model_append_repeat_block(
     DetectorErrorModelHandle &model, uint64_t repeat_count, const DetectorErrorModelHandle &body, rust::Str tag) {
     return handle_errors([&]() {
+        guard::check_circuit_depth(guard::dem_depth(body.dem) + 1, "Appending this repeat block");
         model.dem.append_repeat_block(repeat_count, body.dem, std::string(tag.data(), tag.size()));
     });
 }
 
 void detector_error_model_append_from_text(DetectorErrorModelHandle &model, rust::Str text) {
-    return handle_errors([&]() { model.dem.append_from_text(std::string_view(text.data(), text.size())); });
-}
-
-void detector_error_model_append_from_file(DetectorErrorModelHandle &model, rust::Str path) {
     return handle_errors([&]() {
-        auto file = std::fopen(std::string(path.data(), path.size()).c_str(), "rb");
-        if (file == nullptr) {
-            throw std::runtime_error("failed to open DEM file");
-        }
-        model.dem.append_from_file(file);
-        std::fclose(file);
+        guard::check_text_nesting(text.data(), text.size(), "Detector error model text");
+        model.dem.append_from_text(std::string_view(text.data(), text.size()));
     });
 }
 
-DemTargetOwned dem_target_relative_detector(uint64_t id) {
-    return DemTargetOwned{DemTargetKind::RELATIVE_DETECTOR_ID, id};
-}
 
-DemTargetOwned dem_target_observable(uint64_t id) {
-    return DemTargetOwned{DemTargetKind::OBSERVABLE_ID, id};
-}
 
-DemTargetOwned dem_target_separator() {
-    return DemTargetOwned{DemTargetKind::SEPARATOR, 0};
-}
 
-DemTargetOwned dem_target_shift(const DemTargetOwned &target, int64_t offset) {
-    stim::DemTarget converted;
-    switch (target.kind) {
-        case DemTargetKind::RELATIVE_DETECTOR_ID:
-            converted = stim::DemTarget::relative_detector_id(target.value);
-            break;
-        case DemTargetKind::OBSERVABLE_ID:
-            converted = stim::DemTarget::observable_id(target.value);
-            break;
-        case DemTargetKind::SEPARATOR:
-            converted = stim::DemTarget::separator();
-            break;
-    }
-    converted.shift_if_detector_id(offset);
-    return convert_target(converted);
-}
+
 
 std::unique_ptr<CircuitHandle> circuit_surface_code(
     uint64_t rounds,
@@ -600,6 +494,7 @@ std::unique_ptr<CircuitHandle> circuit_surface_code(
 std::unique_ptr<SamplerHandle> sampler_create(
     const CircuitHandle &circuit, bool skip_reference_sample, uint64_t seed, bool use_seed) {
     return handle_errors([&]() {
+        guard::check_bits(circuit.circuit.count_measurements(), "A reference sample of this many measurements");
         stim::simd_bits<stim::MAX_BITWORD_WIDTH> reference =
             skip_reference_sample ? stim::simd_bits<stim::MAX_BITWORD_WIDTH>(circuit.circuit.count_measurements())
                                   : TableauSimulator<stim::MAX_BITWORD_WIDTH>::reference_sample_circuit(circuit.circuit);
@@ -615,6 +510,7 @@ uint64_t sampler_count_measurements(const SamplerHandle &sampler) {
 rust::Vec<uint8_t> sampler_sample(SamplerHandle &sampler, uint64_t shots) {
     return handle_errors([&]() {
         size_t shot_count = expect_size_fits_u64(shots);
+        guard::check_frame_simulation(sampler.circuit, shot_count, "Sampling this many shots");
         auto table = stim::sample_batch_measurements<stim::MAX_BITWORD_WIDTH>(
             sampler.circuit, sampler.reference_sample, shot_count, sampler.rng, true);
         return copy_table_to_vec(table, shot_count, sampler.circuit.count_measurements(), false);
@@ -624,6 +520,7 @@ rust::Vec<uint8_t> sampler_sample(SamplerHandle &sampler, uint64_t shots) {
 rust::Vec<uint8_t> sampler_sample_bit_packed(SamplerHandle &sampler, uint64_t shots) {
     return handle_errors([&]() {
         size_t shot_count = expect_size_fits_u64(shots);
+        guard::check_frame_simulation(sampler.circuit, shot_count, "Sampling this many shots");
         auto table = stim::sample_batch_measurements<stim::MAX_BITWORD_WIDTH>(
             sampler.circuit, sampler.reference_sample, shot_count, sampler.rng, true);
         return copy_table_to_vec(table, shot_count, sampler.circuit.count_measurements(), true);
@@ -634,78 +531,9 @@ void sampler_reseed(SamplerHandle &sampler, uint64_t seed) {
     sampler.rng = make_rng(seed, true);
 }
 
-rust::Vec<DemDetectorCoordinates> detector_error_model_get_detector_coordinates(
-    const DetectorErrorModelHandle &model, rust::Vec<uint64_t> included) {
-    return handle_errors([&]() {
-        rust::Vec<DemDetectorCoordinates> out;
-        std::set<uint64_t> indices;
-        if (included.size() == 0) {
-            auto total = model.dem.count_detectors();
-            for (uint64_t k = 0; k < total; k++) {
-                indices.insert(k);
-            }
-        } else {
-            auto *ptr = included.data();
-            for (size_t k = 0; k < included.size(); k++) {
-                indices.insert(ptr[k]);
-            }
-        }
-        auto coords = model.dem.get_detector_coordinates(indices);
-        for (auto &entry : coords) {
-            DemDetectorCoordinates row;
-            row.detector = entry.first;
-            for (double value : entry.second) {
-                row.coords.push_back(value);
-            }
-            out.push_back(std::move(row));
-        }
-        return out;
-    });
-}
 
-DetectorFinalShift detector_error_model_final_detector_and_coord_shift(const DetectorErrorModelHandle &model) {
-    return handle_errors([&]() {
-        auto result = model.dem.final_detector_and_coord_shift();
-        DetectorFinalShift shift;
-        shift.detector_shift = result.first;
-        for (double value : result.second) {
-            shift.coord_shift.push_back(value);
-        }
-        return shift;
-    });
-}
 
-rust::String detector_error_model_layout_str(const DetectorErrorModelHandle &model) {
-    return handle_errors([&]() {
-        std::stringstream ss;
-        ss << "# detector layout\n";
-        std::set<uint64_t> include;
-        auto total = model.dem.count_detectors();
-        for (uint64_t k = 0; k < total; k++) {
-            include.insert(k);
-        }
-        auto coords = model.dem.get_detector_coordinates(include);
-        if (coords.empty()) {
-            ss << "# (no detectors)\n";
-        } else {
-            for (const auto &entry : coords) {
-                ss << "D" << entry.first << " " << format_coord_list(entry.second) << "\n";
-            }
-        }
-        return ss.str();
-    });
-}
 
-rust::String detector_error_model_hint_str(const DetectorErrorModelHandle &model) {
-    return handle_errors([&]() {
-        auto result = model.dem.final_detector_and_coord_shift();
-        std::stringstream ss;
-        ss << "# total_detectors " << model.dem.count_detectors() << "\n";
-        ss << "# detector_shift " << result.first << "\n";
-        ss << "# coord_shift " << format_coord_list(result.second) << "\n";
-        return ss.str();
-    });
-}
 
 std::mt19937_64 make_rng(uint64_t seed, bool use_seed) {
     if (use_seed) {
@@ -742,9 +570,11 @@ void circuit_append_raw(CircuitHandle &circuit, const RawInstruction &instructio
 }
 
 std::unique_ptr<PauliStringHandle> pauli_string_identity(size_t num_qubits) {
+    guard::check_pauli(num_qubits, "A PauliString of this many qubits");
     return std::make_unique<PauliStringHandle>(PauliStringHandle{stim::FlexPauliString(num_qubits)});
 }
 std::unique_ptr<PauliStringHandle> pauli_string_from_text(rust::Str text) {
+    guard::check_sparse_pauli_text(text.data(), text.size());
     return std::make_unique<PauliStringHandle>(
         PauliStringHandle{stim::FlexPauliString::from_text(std::string_view(text.data(), text.size()))});
 }
@@ -762,6 +592,7 @@ size_t pauli_string_len(const PauliStringHandle &p) {
 }
 
 std::unique_ptr<TableauHandle> tableau_identity(size_t num_qubits) {
+    guard::check_tableau(num_qubits, "A Tableau of this many qubits");
     return std::make_unique<TableauHandle>(TableauHandle{stim::Tableau<W>(num_qubits)});
 }
 std::unique_ptr<TableauHandle> tableau_clone(const TableauHandle &t) {
@@ -778,6 +609,7 @@ size_t tableau_len(const TableauHandle &t) {
 }
 
 std::unique_ptr<CliffordStringHandle> clifford_string_identity(size_t num_qubits) {
+    guard::check_clifford(num_qubits, "A CliffordString of this many qubits");
     return std::make_unique<CliffordStringHandle>(CliffordStringHandle{stim::CliffordString<W>(num_qubits)});
 }
 std::unique_ptr<CliffordStringHandle> clifford_string_clone(const CliffordStringHandle &c) {
@@ -807,4 +639,228 @@ rust::String flow_str(const FlowHandle &f) {
     return rust::String(f.value.str());
 }
 
+}  // namespace stimrs
+
+// ---------------------------------------------------------------------------------------------
+// Size and nesting guards (declared in stim_rs/guard.h).
+
+#if defined(__unix__) || defined(__APPLE__)
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
+
+namespace stimrs {
+namespace guard {
+
+namespace {
+
+#if defined(__linux__)
+/// Reads a memory limit in bytes from a cgroup file; returns UINT64_MAX when absent or unlimited.
+uint64_t read_cgroup_limit(const std::string &path) {
+    FILE *f = std::fopen(path.c_str(), "r");
+    if (f == nullptr) {
+        return UINT64_MAX;
+    }
+    char buf[64] = {0};
+    size_t n = std::fread(buf, 1, sizeof(buf) - 1, f);
+    std::fclose(f);
+    buf[n] = '\0';
+    char *end = nullptr;
+    unsigned long long v = std::strtoull(buf, &end, 10);
+    if (end == buf) {
+        return UINT64_MAX;  // e.g. "max"
+    }
+    return (uint64_t)v;
+}
+
+/// The memory limit of this process's cgroup (v1 or v2), e.g. a Slurm job's --mem.
+uint64_t cgroup_memory_limit() {
+    uint64_t limit = UINT64_MAX;
+    FILE *f = std::fopen("/proc/self/cgroup", "r");
+    if (f == nullptr) {
+        return limit;
+    }
+    char line[4096];
+    while (std::fgets(line, sizeof(line), f) != nullptr) {
+        std::string_view entry(line);
+        while (!entry.empty() && (entry.back() == '\n' || entry.back() == '\r')) {
+            entry.remove_suffix(1);
+        }
+        size_t c1 = entry.find(':');
+        size_t c2 = c1 == std::string_view::npos ? c1 : entry.find(':', c1 + 1);
+        if (c2 == std::string_view::npos) {
+            continue;
+        }
+        std::string_view controllers = entry.substr(c1 + 1, c2 - c1 - 1);
+        std::string cgroup_path(entry.substr(c2 + 1));
+        if (controllers == "memory") {
+            limit = std::min(limit, read_cgroup_limit("/sys/fs/cgroup/memory" + cgroup_path + "/memory.limit_in_bytes"));
+        } else if (controllers.empty()) {
+            limit = std::min(limit, read_cgroup_limit("/sys/fs/cgroup" + cgroup_path + "/memory.max"));
+        }
+    }
+    std::fclose(f);
+    return limit;
+}
+#endif
+
+uint64_t compute_max_buffer_bytes() {
+    uint64_t limit = uint64_t{1} << 40;
+#if defined(__unix__) || defined(__APPLE__)
+    long pages = sysconf(_SC_PHYS_PAGES);
+    long page_size = sysconf(_SC_PAGESIZE);
+    if (pages > 0 && page_size > 0) {
+        limit = sat_mul((uint64_t)pages, (uint64_t)page_size);
+    }
+    for (int resource : {RLIMIT_AS, RLIMIT_DATA}) {
+        struct rlimit rl;
+        if (getrlimit(resource, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY && (uint64_t)rl.rlim_cur < limit) {
+            limit = (uint64_t)rl.rlim_cur;
+        }
+    }
+#endif
+#if defined(__linux__)
+    limit = std::min(limit, cgroup_memory_limit());
+#endif
+    return limit;
+}
+
+}  // namespace
+
+uint64_t max_buffer_bytes() {
+    static const uint64_t cached = compute_max_buffer_bytes();
+    return cached;
+}
+
+void check_bytes(uint64_t bytes, const char *what) {
+    uint64_t limit = max_buffer_bytes();
+    if (bytes > limit) {
+        std::string amount = bytes == UINT64_MAX ? std::string("more than 2^64") : std::to_string(bytes);
+        throw std::invalid_argument(
+            std::string(what) + " would need " + amount + " bytes in one buffer, more than the " +
+            std::to_string(limit) + " bytes of memory available.");
+    }
+}
+
+void check_sparse_pauli_text(const char *data, size_t size) {
+    // Upstream sizes a sparse Pauli string ("X5*Z1000") from its largest index before validating
+    // the indices, so an index near 2^64 wraps the allocation to nothing and the earlier terms are
+    // written out of bounds. Every index above TARGET_VALUE_MASK is rejected later anyway.
+    uint64_t cur = 0;
+    bool in_digits = false;
+    for (size_t k = 0; k <= size; k++) {
+        char c = k < size ? data[k] : ' ';
+        if (c >= '0' && c <= '9') {
+            cur = sat_add(sat_mul(cur, 10), (uint64_t)(c - '0'));
+            in_digits = true;
+        } else {
+            if (in_digits && cur > stim::TARGET_VALUE_MASK) {
+                throw std::invalid_argument(
+                    "Not a valid Pauli string shorthand: '" + std::string(data, size) + "' (qubit index larger than " +
+                    std::to_string(stim::TARGET_VALUE_MASK) + ")");
+            }
+            cur = 0;
+            in_digits = false;
+        }
+    }
+}
+
+void check_text_nesting(const char *data, size_t size, const char *what) {
+    size_t depth = 0;
+    bool in_comment = false;
+    bool in_bracket = false;
+    for (size_t k = 0; k < size; k++) {
+        char c = data[k];
+        if (in_comment) {
+            in_comment = c != '\n';
+        } else if (in_bracket) {
+            in_bracket = c != ']';
+        } else if (c == '#') {
+            in_comment = true;
+        } else if (c == '[') {
+            in_bracket = true;
+        } else if (c == '{') {
+            depth++;
+            if (depth > MAX_NESTING) {
+                throw std::invalid_argument(
+                    std::string(what) + " nests blocks more than " + std::to_string(MAX_NESTING) + " levels deep.");
+            }
+        } else if (c == '}' && depth > 0) {
+            depth--;
+        }
+    }
+}
+
+size_t circuit_depth(const stim::Circuit &circuit) {
+    size_t best = 0;
+    for (const auto &block : circuit.blocks) {
+        size_t d = 1 + circuit_depth(block);
+        if (d > best) {
+            best = d;
+        }
+    }
+    return best;
+}
+
+size_t dem_depth(const stim::DetectorErrorModel &model) {
+    size_t best = 0;
+    for (const auto &block : model.blocks) {
+        size_t d = 1 + dem_depth(block);
+        if (d > best) {
+            best = d;
+        }
+    }
+    return best;
+}
+
+void check_frame_simulation(
+    uint64_t num_qubits, uint64_t num_measurements, uint64_t num_detectors, uint64_t num_observables,
+    uint64_t batch_size, const char *what) {
+    check_bits(batch_size, what);
+    check_table(num_qubits, batch_size, what);
+    check_table(num_measurements, batch_size, what);
+    check_table(num_detectors, batch_size, what);
+    check_table(num_observables, batch_size, what);
+}
+
+void check_frame_simulation(const stim::Circuit &circuit, uint64_t batch_size, const char *what) {
+    check_frame_simulation(
+        circuit.count_qubits(), circuit.count_measurements(), circuit.count_detectors(), circuit.count_observables(),
+        batch_size, what);
+}
+
+void check_circuit_args(const stim::Circuit &circuit, const char *what) {
+    for (const auto &op : circuit.operations) {
+        if (op.gate_type == stim::GateType::OBSERVABLE_INCLUDE) {
+            for (double a : op.args) {
+                // Stim casts this to size_t / uint32_t; anything at or past 2^64 makes that cast undefined.
+                if (!(a >= 0 && a < 18446744073709551616.0)) {
+                    throw std::invalid_argument(
+                        std::string(what) + ": OBSERVABLE_INCLUDE index " + std::to_string(a) + " is out of range.");
+                }
+            }
+        }
+    }
+    for (const auto &block : circuit.blocks) {
+        check_circuit_args(block, what);
+    }
+}
+
+void check_observable_indices(const stim::Circuit &circuit) {
+    // Several analyses (error analysis, flows, detecting regions) cast observable indices to
+    // int32_t / uint32_t, which is undefined for larger indices.
+    if (circuit.count_observables() > (uint64_t{1} << 31)) {
+        throw std::invalid_argument("Observable indices of 2^31 or more aren't supported by this operation.");
+    }
+}
+
+void check_circuit_depth(size_t depth, const char *what) {
+    if (depth > MAX_NESTING) {
+        throw std::invalid_argument(
+            std::string(what) + " would nest REPEAT blocks more than " + std::to_string(MAX_NESTING) +
+            " levels deep.");
+    }
+}
+
+}  // namespace guard
 }  // namespace stimrs

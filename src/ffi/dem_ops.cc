@@ -177,61 +177,54 @@ size_t expect_size_t(uint64_t value, const char *what) {
 // Verifies that flattening detector shifts cannot overflow stim::MAX_DET (2^62 - 1),
 // which would otherwise silently turn detector targets into observable/separator targets
 // or cause validation failures inside Stim's flattened() / iter_flatten_error_instructions().
-void check_detector_shift_bounds(const stim::DetectorErrorModel &model, uint64_t &cur_shift) {
+/// Detector shift and largest detector id (relative to the start) of a DEM, computed in one
+/// linear pass. Values saturate at 2^100 so that 2^64 x 2^64 products can't wrap.
+struct DetectorShiftSummary {
+    unsigned __int128 shift = 0;
+    bool has_detector = false;
+    unsigned __int128 max_detector = 0;
+};
+
+unsigned __int128 shift_sat(unsigned __int128 v) {
+    constexpr unsigned __int128 cap = static_cast<unsigned __int128>(1) << 100;
+    return v > cap ? cap : v;
+}
+
+DetectorShiftSummary summarize_detector_shifts(const stim::DetectorErrorModel &model) {
+    DetectorShiftSummary out;
+    auto see = [&](unsigned __int128 id) {
+        id = shift_sat(id);
+        if (!out.has_detector || id > out.max_detector) {
+            out.max_detector = id;
+        }
+        out.has_detector = true;
+    };
     for (const auto &op : model.instructions) {
         switch (op.type) {
-            case stim::DemInstructionType::DEM_SHIFT_DETECTORS: {
+            case stim::DemInstructionType::DEM_SHIFT_DETECTORS:
                 if (!op.target_data.empty()) {
-                    unsigned __int128 next =
-                        static_cast<unsigned __int128>(cur_shift) + op.target_data[0].data;
-                    if (next > stim::MAX_DET) {
-                        throw std::overflow_error("Detector index shift exceeds maximum detector id (2^62 - 1).");
-                    }
-                    cur_shift = static_cast<uint64_t>(next);
+                    out.shift = shift_sat(out.shift + op.target_data[0].data);
                 }
                 break;
-            }
             case stim::DemInstructionType::DEM_DETECTOR:
-            case stim::DemInstructionType::DEM_ERROR: {
+            case stim::DemInstructionType::DEM_ERROR:
                 for (const auto &t : op.target_data) {
                     if (t.is_relative_detector_id()) {
-                        unsigned __int128 abs_id =
-                            static_cast<unsigned __int128>(cur_shift) + t.raw_id();
-                        if (abs_id > stim::MAX_DET) {
-                            throw std::overflow_error("Shifted detector index exceeds maximum detector id (2^62 - 1).");
-                        }
+                        see(out.shift + t.raw_id());
                     }
                 }
                 break;
-            }
             case stim::DemInstructionType::DEM_REPEAT_BLOCK: {
                 uint64_t reps = op.repeat_block_rep_count();
                 if (reps == 0) {
                     break;
                 }
-                const auto &body = op.repeat_block_body(model);
-                uint64_t one_iter_shift = 0;
-                // Check first iteration from cur_shift.
-                uint64_t after_first = cur_shift;
-                check_detector_shift_bounds(body, after_first);
-                one_iter_shift = after_first - cur_shift;
-                if (reps > 1) {
-                    unsigned __int128 total_add =
-                        static_cast<unsigned __int128>(one_iter_shift) * reps;
-                    unsigned __int128 final_shift =
-                        static_cast<unsigned __int128>(cur_shift) + total_add;
-                    if (final_shift > stim::MAX_DET) {
-                        throw std::overflow_error("Repeated detector index shift exceeds maximum detector id (2^62 - 1).");
-                    }
-                    // Check last iteration starting at cur_shift + (reps - 1) * one_iter_shift.
-                    uint64_t last_start = static_cast<uint64_t>(
-                        static_cast<unsigned __int128>(cur_shift) +
-                        static_cast<unsigned __int128>(one_iter_shift) * (reps - 1));
-                    check_detector_shift_bounds(body, last_start);
-                    cur_shift = static_cast<uint64_t>(final_shift);
-                } else {
-                    cur_shift = after_first;
+                DetectorShiftSummary body = summarize_detector_shifts(op.repeat_block_body(model));
+                if (body.has_detector) {
+                    // The last iteration starts after (reps - 1) body shifts.
+                    see(out.shift + shift_sat(body.shift * (reps - 1)) + body.max_detector);
                 }
+                out.shift = shift_sat(out.shift + shift_sat(body.shift * reps));
                 break;
             }
             case stim::DemInstructionType::DEM_LOGICAL_OBSERVABLE:
@@ -240,6 +233,47 @@ void check_detector_shift_bounds(const stim::DetectorErrorModel &model, uint64_t
                 throw std::invalid_argument("Unrecognized DEM instruction type.");
         }
     }
+    return out;
+}
+
+/// Throws if flattening `model` starting at detector offset `cur_shift` would produce a detector
+/// id or shift above stim::MAX_DET; otherwise advances `cur_shift` past the model. Shifts are
+/// non-negative, so the largest shift seen is the final one.
+void check_detector_shift_bounds(const stim::DetectorErrorModel &model, uint64_t &cur_shift) {
+    DetectorShiftSummary summary = summarize_detector_shifts(model);
+    unsigned __int128 end_shift = static_cast<unsigned __int128>(cur_shift) + summary.shift;
+    if (end_shift > stim::MAX_DET) {
+        throw std::overflow_error("Detector index shift exceeds maximum detector id (2^62 - 1).");
+    }
+    if (summary.has_detector && static_cast<unsigned __int128>(cur_shift) + summary.max_detector > stim::MAX_DET) {
+        throw std::overflow_error("Shifted detector index exceeds maximum detector id (2^62 - 1).");
+    }
+    cur_shift = static_cast<uint64_t>(end_shift);
+}
+
+/// Number of error instructions after flattening, saturating at UINT64_MAX. Upstream's
+/// `count_errors` multiplies repeat counts without an overflow check, so nested repeats can wrap
+/// the count (and the sampler's error buffer) down to almost nothing.
+uint64_t count_errors_saturating(const stim::DetectorErrorModel &model) {
+    uint64_t total = 0;
+    for (const auto &op : model.instructions) {
+        if (op.type == stim::DemInstructionType::DEM_ERROR) {
+            total = stimrs::guard::sat_add(total, 1);
+        } else if (op.type == stim::DemInstructionType::DEM_REPEAT_BLOCK) {
+            total = stimrs::guard::sat_add(
+                total,
+                stimrs::guard::sat_mul(op.repeat_block_rep_count(), count_errors_saturating(op.repeat_block_body(model))));
+        }
+    }
+    return total;
+}
+
+/// Throws unless the DEM sampler's three bit tables can be allocated for `stripes` shots.
+void check_dem_sampler_tables(
+    uint64_t num_detectors, uint64_t num_observables, uint64_t num_errors, uint64_t stripes) {
+    stimrs::guard::check_table(num_detectors, stripes, "The detector sample buffer");
+    stimrs::guard::check_table(num_observables, stripes, "The observable sample buffer");
+    stimrs::guard::check_table(num_errors, stripes, "The error sample buffer");
 }
 
 std::string format_coord_list(const std::vector<double> &coords) {
@@ -349,6 +383,7 @@ DemOpsTarget dem_ops_target_logical_observable_id(uint64_t id) {
 }
 
 DemOpsInstruction dem_ops_instruction_from_text(rust::Str text) {
+    guard::check_text_nesting(text.data(), text.size(), "Instruction text");
     stim::DetectorErrorModel host;
     host.append_from_text(to_sv(text));
     if (host.instructions.size() != 1 ||
@@ -539,11 +574,17 @@ void dem_ops_iadd(DetectorErrorModelHandle &lhs, const DetectorErrorModelHandle 
 
 std::unique_ptr<DetectorErrorModelHandle> dem_ops_mul(const DetectorErrorModelHandle &model, uint64_t reps) {
     size_t r = expect_size_t(reps, "repetition count");
+    if (r > 1) {
+        guard::check_circuit_depth(guard::dem_depth(model.dem) + 1, "Repeating this detector error model");
+    }
     return std::make_unique<DetectorErrorModelHandle>(model.dem * r);
 }
 
 void dem_ops_imul(DetectorErrorModelHandle &model, uint64_t reps) {
     size_t r = expect_size_t(reps, "repetition count");
+    if (r > 1) {
+        guard::check_circuit_depth(guard::dem_depth(model.dem) + 1, "Repeating this detector error model");
+    }
     model.dem *= r;
 }
 
@@ -653,19 +694,7 @@ std::unique_ptr<DetectorErrorModelHandle> dem_ops_shortest_graphlike_error(
         stim::shortest_graphlike_undetectable_logical_error(model.dem, ignore_ungraphlike_errors));
 }
 
-std::unique_ptr<DetectorErrorModelHandle> dem_ops_from_file(rust::Str path) {
-    std::string_view sv = to_sv(path);
-    check_valid_path(sv, "reading DEM");
-    stim::RaiiFile f(sv, "rb");
-    return std::make_unique<DetectorErrorModelHandle>(stim::DetectorErrorModel::from_file(f.f));
-}
 
-void dem_ops_append_from_file(DetectorErrorModelHandle &model, rust::Str path) {
-    std::string_view sv = to_sv(path);
-    check_valid_path(sv, "reading DEM");
-    stim::RaiiFile f(sv, "rb");
-    model.dem.append_from_file(f.f);
-}
 
 void dem_ops_append_instruction(
     DetectorErrorModelHandle &model,
@@ -687,6 +716,10 @@ void dem_ops_append_instruction(
 
 std::unique_ptr<DemSamplerHandle> dem_ops_sampler_create(
     const DetectorErrorModelHandle &model, uint64_t seed, bool use_seed) {
+    uint64_t start_shift = 0;
+    check_detector_shift_bounds(model.dem, start_shift);
+    check_dem_sampler_tables(
+        model.dem.count_detectors(), model.dem.count_observables(), count_errors_saturating(model.dem), 1024);
     expect_size_t(model.dem.count_detectors(), "num_detectors");
     expect_size_t(model.dem.count_observables(), "num_observables");
     expect_size_t(model.dem.count_errors(), "num_errors");
@@ -731,7 +764,8 @@ DemOpsSampleBatch dem_ops_sampler_sample(
         }
         size_t expected_row_bytes = (num_err + 7) / 8;
         if (shots > 0 && expected_row_bytes > 0 &&
-            replay_bytes.size() != shots * expected_row_bytes) {
+            (shots > std::numeric_limits<size_t>::max() / expected_row_bytes ||
+             replay_bytes.size() != shots * expected_row_bytes)) {
             throw std::invalid_argument("recorded_errors_to_replay byte buffer has unexpected length.");
         }
     }
@@ -742,6 +776,7 @@ DemOpsSampleBatch dem_ops_sampler_sample(
         return out;
     }
 
+    check_dem_sampler_tables(num_det, num_obs, num_err, shots);
     s.set_min_stripes(shots);
     if (has_replay) {
         s.err_buffer.clear();

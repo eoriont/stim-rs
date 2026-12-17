@@ -292,6 +292,7 @@ std::unique_ptr<CompiledMeasurementSamplerHandle> sampling_measurement_sampler_n
     bool ref_is_packed,
     rust::Slice<const uint8_t> ref_bytes) {
     uint64_t num_bits = circuit.circuit.count_measurements();
+    guard::check_bits(num_bits, "A reference sample of this many measurements");
     if (!use_custom_ref) {
         stim::simd_bits<W> ref_sample =
             skip_reference_sample ? stim::simd_bits<W>(num_bits)
@@ -355,6 +356,7 @@ void sampling_measurement_sampler_sample_into_packed(
         ss << "Expected output buffer of " << required << " bytes, got " << out.size() << ".";
         throw std::invalid_argument(ss.str());
     }
+    guard::check_frame_simulation(sampler.circuit, shots, "Sampling this many shots");
 
     if (sampler.ref_sample.not_zero()) {
         // Avoid double-transposing when reference_sample is non-zero:
@@ -450,6 +452,13 @@ void sampling_detector_sampler_sample_into_packed(
         }
     }
 
+    guard::check_frame_simulation(
+        sampler.circuit_stats.num_qubits,
+        sampler.circuit_stats.max_lookback,
+        sampler.circuit_stats.num_detectors,
+        sampler.circuit_stats.num_observables,
+        shots,
+        "Sampling this many shots");
     sampler.frame_sim.configure_for(
         sampler.circuit_stats, stim::FrameSimulatorMode::STORE_DETECTIONS_TO_MEMORY, shots);
     sampler.frame_sim.reset_all();
@@ -549,6 +558,7 @@ CompiledM2dConverterHandle::CompiledM2dConverterHandle(
 
 std::unique_ptr<CompiledM2dConverterHandle> sampling_m2d_new(
     const CircuitHandle &circuit, bool skip_reference_sample) {
+    guard::check_bits(circuit.circuit.count_measurements(), "A reference sample of this many measurements");
     stim::simd_bits<W> ref_sample =
         skip_reference_sample ? stim::simd_bits<W>(circuit.circuit.count_measurements())
                               : stim::TableauSimulator<W>::reference_sample_circuit(circuit.circuit);
@@ -608,6 +618,13 @@ void sampling_m2d_convert_into_packed(
         }
     }
 
+    guard::check_frame_simulation(
+        converter.circuit_stats.num_sweep_bits,
+        converter.circuit_stats.num_measurements,
+        num_det,
+        num_obs,
+        num_shots,
+        "Converting this many shots");
     stim::simd_bit_table<W> meas_table = sampling_packed_row_major_to_transposed_simd_table(
         measurements, num_shots, converter.circuit_stats.num_measurements);
 
@@ -723,6 +740,7 @@ SamplingShotReadResult sampling_read_shot_data_file(
         tail_mask = static_cast<uint8_t>((1u << (num_bits_per_shot & 7)) - 1u);
     }
 
+    guard::check_bits(num_bits_per_shot, "A shot of this many bits");
     rust::Vec<uint8_t> out;
     size_t num_shots = 0;
     {
@@ -761,6 +779,7 @@ SamplingShotReadSeparateResult sampling_read_shot_data_file_separate(
     size_t num_bits_per_shot = sampling_checked_add(det_bits, num_observables);
     size_t num_bytes_per_shot = sampling_div_ceil_8(num_bits_per_shot);
 
+    guard::check_bits(num_bits_per_shot, "A shot of this many bits");
     std::vector<uint8_t> full_buffer;
     size_t num_shots = 0;
     {
@@ -802,6 +821,7 @@ void sampling_write_shot_data_file(
 
     size_t num_bits_per_shot =
         sampling_checked_add(sampling_checked_add(num_measurements, num_detectors), num_observables);
+    guard::check_table(num_bits_per_shot, num_shots, "Writing this many shots");
     stim::simd_bit_table<W> buffer =
         sampling_packed_row_major_to_transposed_simd_table(data, num_shots, num_bits_per_shot);
 

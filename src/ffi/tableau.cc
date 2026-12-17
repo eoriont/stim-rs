@@ -146,6 +146,7 @@ std::unique_ptr<TableauHandle> tableau_add(const TableauHandle &lhs, const Table
     if (lhs.value.num_qubits > std::numeric_limits<size_t>::max() - rhs.value.num_qubits) {
         throw std::overflow_error("combined tableau qubit count exceeds size_t");
     }
+    guard::check_tableau(lhs.value.num_qubits + rhs.value.num_qubits, "The combined Tableau");
     return std::make_unique<TableauHandle>(TableauHandle{lhs.value + rhs.value});
 }
 
@@ -153,6 +154,7 @@ void tableau_add_assign(TableauHandle &lhs, const TableauHandle &rhs) {
     if (lhs.value.num_qubits > std::numeric_limits<size_t>::max() - rhs.value.num_qubits) {
         throw std::overflow_error("combined tableau qubit count exceeds size_t");
     }
+    guard::check_tableau(lhs.value.num_qubits + rhs.value.num_qubits, "The combined Tableau");
     if (&lhs == &rhs) {
         stim::Tableau<W> copy = rhs.value;
         lhs.value += copy;
@@ -196,6 +198,7 @@ void tableau_prepend(TableauHandle &t, const TableauHandle &gate, rust::Slice<co
 }
 
 std::unique_ptr<TableauHandle> tableau_random(size_t num_qubits, uint64_t seed, bool use_seed) {
+    guard::check_tableau(num_qubits, "A Tableau of this many qubits");
     auto rng = make_rng(seed, use_seed);
     return std::make_unique<TableauHandle>(TableauHandle{stim::Tableau<W>::random(num_qubits, rng)});
 }
@@ -211,6 +214,7 @@ std::unique_ptr<TableauHandle> tableau_from_named_gate(rust::Str name) {
 
 std::unique_ptr<TableauHandle> tableau_from_circuit(
     const CircuitHandle &circuit, bool ignore_noise, bool ignore_measurement, bool ignore_reset) {
+    guard::check_tableau(circuit.circuit.count_qubits(), "A Tableau of this many qubits");
     return std::make_unique<TableauHandle>(
         TableauHandle{stim::circuit_to_tableau<W>(circuit.circuit, ignore_noise, ignore_measurement, ignore_reset)});
 }
@@ -365,6 +369,12 @@ std::unique_ptr<TableauHandle> tableau_from_conjugated_generators(
 
 std::unique_ptr<TableauHandle> tableau_from_stabilizers(
     const TableauPauliListHandle &stabilizers, bool allow_redundant, bool allow_underconstrained) {
+    size_t max_len = 0;
+    for (const auto &p : stabilizers.items) {
+        max_len = std::max(max_len, p.value.num_qubits);
+    }
+    guard::check_tableau(max_len, "A Tableau of this many qubits");
+    guard::check_table(stabilizers.items.size(), max_len, "The stabilizer table");
     std::vector<stim::PauliString<W>> converted;
     converted.reserve(stabilizers.items.size());
     for (const auto &p : stabilizers.items) {
@@ -396,6 +406,10 @@ rust::Vec<TableauComplexF32> tableau_to_unitary_matrix(const TableauHandle &t, b
     if (t.value.num_qubits >= 31) {
         throw std::invalid_argument("Tableau has too many qubits to convert to a unitary matrix.");
     }
+    // Two copies (Stim's std::vector, then the rust::Vec) of 4^n complex floats.
+    guard::check_bytes(
+        guard::sat_mul(uint64_t{1} << (2 * t.value.num_qubits), 2 * sizeof(TableauComplexF32)),
+        "A unitary matrix of this many qubits");
     auto data = t.value.to_flat_unitary_matrix(little_endian);
     rust::Vec<TableauComplexF32> out;
     out.reserve(data.size());
@@ -433,6 +447,9 @@ rust::Vec<TableauComplexF32> tableau_to_state_vector(const TableauHandle &t, boo
     if (t.value.num_qubits >= sizeof(size_t) * 8 - 1) {
         throw std::invalid_argument("Tableau has too many qubits to convert to a state vector.");
     }
+    guard::check_bytes(
+        guard::sat_mul(uint64_t{1} << t.value.num_qubits, 2 * sizeof(TableauComplexF32)),
+        "A state vector of this many qubits");
     stim::TableauSimulator<W> sim(std::mt19937_64{0}, t.value.num_qubits);
     sim.inv_state = t.value.inverse(false);
     auto complex_vec = sim.to_state_vector(little_endian);
@@ -478,6 +495,7 @@ std::unique_ptr<TableauHandle> tableau_from_numpy(
     bool has_x_signs,
     rust::Slice<const uint8_t> z_signs,
     bool has_z_signs) {
+    guard::check_tableau(num_qubits, "A Tableau of this many qubits");
     stim::Tableau<W> result(num_qubits);
     unpack_into_simd_table(x2x, num_qubits, result.xs.xt, "x2x");
     unpack_into_simd_table(x2z, num_qubits, result.xs.zt, "x2z");
@@ -500,6 +518,11 @@ std::unique_ptr<TableauHandle> tableau_from_numpy(
 }
 
 std::unique_ptr<TableauIteratorHandle> tableau_iter_all(size_t num_qubits, bool unsigned_only) {
+    // Upstream's CommutingPauliStringIterator computes `1 << num_qubits` on an int (undefined
+    // behaviour from 31 qubits up) and only ever looks at the first 64 qubits.
+    if (num_qubits > 30) {
+        throw std::invalid_argument("Tableau.iter_all only supports up to 30 qubits.");
+    }
     return std::make_unique<TableauIteratorHandle>(
         TableauIteratorHandle{stim::TableauIterator<W>(num_qubits, !unsigned_only)});
 }

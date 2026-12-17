@@ -23,6 +23,7 @@
 #include "stim/stabilizers/flow.h"
 #include "stim/stabilizers/tableau.h"
 #include "stim/util_top/circuit_to_dem.h"
+#include "stim_rs/guard.h"
 
 #ifdef __clang__
 #pragma clang diagnostic pop
@@ -100,7 +101,6 @@ std::unique_ptr<FlowHandle> flow_clone(const FlowHandle &f);
 bool flow_eq(const FlowHandle &a, const FlowHandle &b);
 rust::String flow_str(const FlowHandle &f);
 
-struct ReferenceSignsRaw;
 struct DemError;
 struct DetectorErrorModelFlat;
 struct SampledDetectionEvents;
@@ -109,9 +109,6 @@ enum class DemTargetKind : uint8_t;
 struct DemTargetOwned;
 enum class DemInstructionKind : uint8_t;
 struct DemInstructionOwned;
-struct DetectorErrorModelInfo;
-struct DemDetectorCoordinates;
-struct DetectorFinalShift;
 
 struct DetectorErrorModelHandle {
     explicit DetectorErrorModelHandle(stim::DetectorErrorModel dem);
@@ -126,7 +123,6 @@ uint64_t circuit_count_detectors(const CircuitHandle &circuit);
 uint64_t circuit_count_observables(const CircuitHandle &circuit);
 rust::String circuit_to_string(const CircuitHandle &circuit);
 rust::Vec<uint8_t> circuit_reference_sample(const CircuitHandle &circuit, bool bit_packed);
-ReferenceSignsRaw circuit_reference_signs(const CircuitHandle &circuit, bool bit_packed);
 std::unique_ptr<CircuitHandle> circuit_surface_code(
     uint64_t rounds,
     uint32_t distance,
@@ -150,27 +146,10 @@ std::unique_ptr<DetectorErrorModelHandle> detector_error_model_empty();
 std::unique_ptr<DetectorErrorModelHandle> detector_error_model_from_circuit(
     const CircuitHandle &circuit, bool decompose_errors);
 std::unique_ptr<DetectorErrorModelHandle> detector_error_model_clone(const DetectorErrorModelHandle &model);
-std::unique_ptr<DetectorErrorModelHandle> detector_error_model_add(
-    const DetectorErrorModelHandle &lhs, const DetectorErrorModelHandle &rhs);
-std::unique_ptr<DetectorErrorModelHandle> detector_error_model_mul(const DetectorErrorModelHandle &model, uint64_t reps);
-std::unique_ptr<DetectorErrorModelHandle> detector_error_model_without_tags(const DetectorErrorModelHandle &model);
-std::unique_ptr<DetectorErrorModelHandle> detector_error_model_flattened(const DetectorErrorModelHandle &model);
-std::unique_ptr<DetectorErrorModelHandle> detector_error_model_rounded(const DetectorErrorModelHandle &model, uint8_t digits);
-uint64_t detector_error_model_num_detectors(const DetectorErrorModelHandle &model);
-uint64_t detector_error_model_num_observables(const DetectorErrorModelHandle &model);
-uint64_t detector_error_model_total_detector_shift(const DetectorErrorModelHandle &model);
 rust::String detector_error_model_str(const DetectorErrorModelHandle &model);
-DetectorErrorModelInfo detector_error_model_instructions(const DetectorErrorModelHandle &model);
-DetectorErrorModelInfo detector_error_model_flattened_instructions(const DetectorErrorModelHandle &model);
 bool detector_error_model_eq(const DetectorErrorModelHandle &lhs, const DetectorErrorModelHandle &rhs);
 bool detector_error_model_approx_eq(
     const DetectorErrorModelHandle &lhs, const DetectorErrorModelHandle &rhs, double atol);
-rust::Vec<DemDetectorCoordinates> detector_error_model_get_detector_coordinates(
-    const DetectorErrorModelHandle &model, rust::Vec<uint64_t> included);
-DetectorFinalShift detector_error_model_final_detector_and_coord_shift(
-    const DetectorErrorModelHandle &model);
-rust::String detector_error_model_layout_str(const DetectorErrorModelHandle &model);
-rust::String detector_error_model_hint_str(const DetectorErrorModelHandle &model);
 
 void detector_error_model_append_error(
     DetectorErrorModelHandle &model, double probability, rust::Slice<const DemTargetOwned> targets, rust::Str tag);
@@ -183,12 +162,7 @@ void detector_error_model_append_logical_observable(
 void detector_error_model_append_repeat_block(
     DetectorErrorModelHandle &model, uint64_t repeat_count, const DetectorErrorModelHandle &body, rust::Str tag);
 void detector_error_model_append_from_text(DetectorErrorModelHandle &model, rust::Str text);
-void detector_error_model_append_from_file(DetectorErrorModelHandle &model, rust::Str path);
 
-DemTargetOwned dem_target_relative_detector(uint64_t id);
-DemTargetOwned dem_target_observable(uint64_t id);
-DemTargetOwned dem_target_separator();
-DemTargetOwned dem_target_shift(const DemTargetOwned &target, int64_t offset);
 
 uint64_t sampler_count_measurements(const SamplerHandle &sampler);
 rust::Vec<uint8_t> sampler_sample(SamplerHandle &sampler, uint64_t shots);
