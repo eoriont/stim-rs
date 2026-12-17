@@ -184,6 +184,11 @@ void tableau_sim_do_circuit(TableauSimulatorHandle &sim, const CircuitHandle &ci
     sim.sim.safe_do_circuit(circuit.circuit);
 }
 
+void tableau_sim_do_circuit_repeated(
+    TableauSimulatorHandle &sim, const CircuitHandle &circuit, uint64_t repetitions) {
+    sim.sim.safe_do_circuit(circuit.circuit, repetitions);
+}
+
 void tableau_sim_do_pauli_string(TableauSimulatorHandle &sim, const PauliStringHandle &pauli_string) {
     sim.sim.ensure_large_enough_for_qubits(pauli_string.value.value.num_qubits);
     sim.sim.paulis(pauli_string.value.value);

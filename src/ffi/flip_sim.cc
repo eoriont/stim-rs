@@ -43,6 +43,8 @@ void check_probability(float p) {
 void generate_biased_samples_bit_packed_contiguous(
     uint8_t *out, size_t num_bytes, float p, std::mt19937_64 &rng) {
     if (num_bytes == 0) {
+        uint64_t dummy = 0;
+        stim::biased_randomize_bits(p, &dummy, &dummy, rng);
         return;
     }
     uintptr_t start = reinterpret_cast<uintptr_t>(out);
@@ -507,6 +509,7 @@ rust::Vec<uint8_t> flip_sim_generate_bernoulli_bit_packed(FlipSimulatorHandle &s
     size_t num_bytes = (num_samples + 7) / 8;
     rust::Vec<uint8_t> out;
     if (num_bytes == 0) {
+        generate_biased_samples_bit_packed_contiguous(nullptr, 0, p, sim.sim.rng);
         return out;
     }
     std::vector<uint64_t> aligned_buf((num_bytes + 7) / 8, 0);
@@ -532,6 +535,7 @@ void flip_sim_generate_bernoulli_bit_packed_into(
         throw std::invalid_argument(ss.str());
     }
     if (num_bytes == 0) {
+        generate_biased_samples_bit_packed_contiguous(nullptr, 0, p, sim.sim.rng);
         return;
     }
     generate_biased_samples_bit_packed_contiguous(out.data(), num_bytes, p, sim.sim.rng);
