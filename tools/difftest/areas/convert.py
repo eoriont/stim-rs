@@ -74,7 +74,9 @@ def _solve_flow_measurements(circ_text, flows_nl):
     # One at a time, because python gives wrong answers for some batches (see INTENDED.md).
     c = stim.Circuit(circ_text)
     flows = parse_flows(flows_nl)
-    res = [c.solve_flow_measurements([flow])[0] for flow in flows]
+    # The widest flow comes along because the number of qubits affects which solution is picked.
+    widest = max(flows, key=lambda w: max(len(w.input_copy()), len(w.output_copy())), default=None)
+    res = [c.solve_flow_measurements([flow, widest])[0] for flow in flows]
     return L("None" if x is None else ints(x) for x in res)
 
 
