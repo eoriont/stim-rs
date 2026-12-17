@@ -1,0 +1,38 @@
+//! Regression tests for bugs found by differential testing against python stim
+//! (`tools/difftest`). Every expected value below was produced by the official python stim
+//! (`/home/tarr/stim-rs/pyref/bin/python`, stim 1.17.dev1793079540); the python call is cited
+//! next to each value.
+
+use stim_rs::*;
+
+/// Upstream `get_final_qubit_coords` reads past the end of its per-iteration shift vector when a
+/// `QUBIT_COORDS` inside a `REPEAT` block lists more coordinates than the shift vector has
+/// entries. stim-rs used to return heap garbage for those entries.
+#[test]
+fn final_qubit_coordinates_in_repeat_block_with_more_coords_than_shift() {
+    // python: stim.Circuit('REPEAT 2 {\nQUBIT_COORDS(1,2) 0\nQUBIT_COORDS(3) 0\n}').get_final_qubit_coordinates()
+    //   == {0: [1.0, 2.0, 3.0]}
+    let c = Circuit::from_text("REPEAT 2 {\nQUBIT_COORDS(1,2) 0\nQUBIT_COORDS(3) 0\n}").unwrap();
+    let coords = c.get_final_qubit_coordinates();
+    assert_eq!(coords.len(), 1);
+    assert_eq!(coords[&0], vec![1.0, 2.0, 3.0]);
+
+    // python: stim.Circuit('REPEAT 2 {\n H 0\n REPEAT 1 {\n QUBIT_COORDS(1, 4, 2) 0\n }\n'
+    //   ' QUBIT_COORDS(0, 3) 0\n}\nQUBIT_COORDS(2) 0\nQUBIT_COORDS(4) 0').get_final_qubit_coordinates()
+    //   == {0: [1.0, 4.0, 2.0, 0.0, 3.0, 2.0, 4.0]} in the difftest run; repeated python runs also
+    //   printed 1.63e-322 / 6.8e+73 garbage at indices 3 and 4 (the upstream out-of-bounds read).
+    //   The defined result (missing per-iteration gain = 0) is the one asserted here.
+    let c = Circuit::from_text(
+        "REPEAT 2 {\n H 0\n REPEAT 1 {\n QUBIT_COORDS(1, 4, 2) 0\n }\n QUBIT_COORDS(0, 3) 0\n}\nQUBIT_COORDS(2) 0\nQUBIT_COORDS(4) 0",
+    )
+    .unwrap();
+    let got: Vec<u64> = c.get_final_qubit_coordinates()[&0]
+        .iter()
+        .map(|v| v.to_bits())
+        .collect();
+    let want: Vec<u64> = [1.0f64, 4.0, 2.0, 0.0, 3.0, 2.0, 4.0]
+        .iter()
+        .map(|v| v.to_bits())
+        .collect();
+    assert_eq!(got, want);
+}

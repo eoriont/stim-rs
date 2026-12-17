@@ -2,7 +2,7 @@
 import stim
 
 import gen
-from common import L, b, bits, coords, f, fl, ints
+from common import L, SkipCase, b, bits, coords, f, fl, ints
 
 
 def parse_target(tok):
@@ -37,6 +37,51 @@ def counts(c):
                                      c.num_observables, c.num_sweep_bits, c.num_ticks, len(c)])
 
 
+def no_rec0(t):
+    """python stim reads out of bounds for `rec[-0]` in reference_detector_and_observable_signs
+    (returns arbitrary bits); stim-rs raises an error instead. No defined expected value -> skip."""
+    c = stim.Circuit(t)
+    for inst in c.flattened():
+        if isinstance(inst, stim.CircuitInstruction):
+            if any(tg.is_measurement_record_target and tg.value == 0 for tg in inst.targets_copy()):
+                raise SkipCase("rec[-0]: python reads out of bounds")
+    return c
+
+
+def no_coord_ub(t):
+    """Mirrors upstream get_final_qubit_coords_helper and skips inputs where upstream reads past the
+    end of `gain_per_iteration` (undefined behavior; python returns heap garbage)."""
+    c = stim.Circuit(t)
+
+    def helper(circ, reps, shift, out):
+        initial = list(shift)
+        new = {}
+        for inst in circ:
+            if isinstance(inst, stim.CircuitRepeatBlock):
+                helper(inst.body_copy(), inst.repeat_count, shift, new)
+            elif inst.name == "SHIFT_COORDS":
+                a = inst.gate_args_copy()
+                while len(shift) < len(a):
+                    shift.append(0)
+                for k, v in enumerate(a):
+                    shift[k] += v
+            elif inst.name == "QUBIT_COORDS":
+                a = inst.gate_args_copy()
+                while len(shift) < len(a):
+                    shift.append(0)
+                for tg in inst.targets_copy():
+                    if tg.is_qubit_target:
+                        new.setdefault(tg.value, []).extend(a)
+        if reps > 1 and shift != initial:
+            for v in new.values():
+                if len(v) > len(shift):
+                    raise SkipCase("python get_final_qubit_coordinates reads out of bounds")
+        out.update(new)
+
+    helper(c, 1, [], {})
+    return c
+
+
 def opt(s):
     return None if s == "None" else int(s)
 
@@ -54,9 +99,9 @@ PY = {
     "c.count_determined": lambda t, u: str(stim.Circuit(t).count_determined_measurements(unknown_input=u == "True")),
     "c.reference_sample": lambda t: bits(stim.Circuit(t).reference_sample()),
     "c.reference_sample_packed": lambda t: stim.Circuit(t).reference_sample(bit_packed=True).tobytes().hex(),
-    "c.reference_signs": lambda t: "|".join(bits(x) for x in stim.Circuit(t).reference_detector_and_observable_signs()),
-    "c.reference_signs_packed": lambda t: "|".join(x.tobytes().hex() for x in stim.Circuit(t).reference_detector_and_observable_signs(bit_packed=True)),
-    "c.final_qubit_coords": lambda t: coords(stim.Circuit(t).get_final_qubit_coordinates()),
+    "c.reference_signs": lambda t: "|".join(bits(x) for x in no_rec0(t).reference_detector_and_observable_signs()),
+    "c.reference_signs_packed": lambda t: "|".join(x.tobytes().hex() for x in no_rec0(t).reference_detector_and_observable_signs(bit_packed=True)),
+    "c.final_qubit_coords": lambda t: coords(no_coord_ub(t).get_final_qubit_coordinates()),
     "c.detector_coords": lambda t, only: coords(stim.Circuit(t).get_detector_coordinates(
         None if only == "None" else [int(x) for x in only.split()])),
     "c.getitem": lambda t, i: fmt_item(stim.Circuit(t)[int(i)]),
@@ -199,8 +244,10 @@ def cases(rng, n):
                   "c.file_roundtrip", "c.reference_signs", "c.reference_signs_packed"):
             yield op, [t]
         elif op == "c.inverse":
-            yield op, [gen.random_circuit(rng, noise=rng.random() < 0.5, feedback=False,
-                                          meas=rng.random() < 0.5, sweep=False)]
+            unitary = rng.random() < 0.6
+            yield op, [gen.random_circuit(rng, noise=not unitary and rng.random() < 0.5, feedback=False,
+                                          meas=not unitary and rng.random() < 0.5, sweep=False,
+                                          unitary_only=unitary, coords=rng.random() < 0.3)]
         elif op in ("c.missing_detectors", "c.count_determined"):
             yield op, [t, rng.choice(["True", "False"])]
         elif op == "c.detector_coords":

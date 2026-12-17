@@ -13,6 +13,11 @@ produce byte-identical strings whenever they agree.
 """
 import struct
 
+
+class SkipCase(Exception):
+    """Raised by a python-side op when upstream python stim has undefined behavior on this input
+    (so there is no well-defined expected value). Counted as `skip`, never compared."""
+
 import numpy as np
 
 

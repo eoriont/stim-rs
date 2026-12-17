@@ -16,7 +16,7 @@ import traceback
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import esc, unesc  # noqa: E402
+from common import SkipCase, esc, unesc  # noqa: E402
 
 AREAS = ["circuit", "analysis", "convert", "dem", "algebra", "gates", "sim", "sampling"]
 
@@ -26,10 +26,48 @@ def run_py(fn, args):
         out = fn(*args)
         assert isinstance(out, str), f"python side returned {type(out)}"
         return "OK", out
+    except SkipCase as ex:
+        return "SKIP", str(ex)
     except Exception as ex:  # noqa: BLE001 - errors are compared, not raised
         if isinstance(ex, AssertionError) or isinstance(ex, NameError):
             return "PYBUG", "".join(traceback.format_exception(ex))[-2000:]
         return "ERR", f"{type(ex).__name__}: {ex}"
+
+
+def gen_cases(area, seed, n):
+    mod = importlib.import_module(f"areas.{area}")
+    rng = random.Random(seed * 1_000_003 + zlib.crc32(area.encode()))
+    return mod, [(op, [str(x) for x in cargs]) for op, cargs in mod.cases(rng, n)]
+
+
+def py_worker(area, seed, n, start):
+    """Child-process mode: computes python results for cases[start:] (survives segfaults in stim)."""
+    mod, cases = gen_cases(area, seed, n)
+    out = sys.stdout
+    for op, cargs in cases[start:]:
+        status, value = run_py(mod.PY[op], cargs)
+        out.write(status + "\t" + esc(value) + "\n")
+        out.flush()
+
+
+def run_py_all(area, seed, n, count, timeout):
+    """Runs python stim on every case in child processes, restarting after crashes."""
+    results = []
+    while len(results) < count:
+        cmd = [sys.executable, os.path.abspath(__file__), "--py-worker", area, str(seed), str(n),
+               str(len(results))]
+        try:
+            proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
+            out, err = proc.stdout, proc.stderr
+        except subprocess.TimeoutExpired as ex:
+            out, err = ex.stdout or b"", b"timeout"
+        for line in out.decode(errors="replace").split("\n"):
+            if line:
+                status, _, rest = line.partition("\t")
+                results.append((status, unesc(rest)))
+        if len(results) < count:
+            results.append(("PYCRASH", err.decode(errors="replace")[-500:]))
+    return results[:count]
 
 
 def run_rust(binary, lines, timeout):
@@ -58,6 +96,9 @@ def run_rust(binary, lines, timeout):
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "--py-worker":
+        py_worker(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]))
+        return 0
     ap = argparse.ArgumentParser()
     ap.add_argument("--bin", required=True)
     ap.add_argument("--areas", default=",".join(AREAS))
@@ -71,14 +112,9 @@ def main():
     total_bad = 0
     summary = []
     for area in args.areas.split(","):
-        mod = importlib.import_module(f"areas.{area}")
-        rng = random.Random(args.seed * 1_000_003 + zlib.crc32(area.encode()))
         t0 = time.time()
-        cases = list(mod.cases(rng, args.n))
-        py = []
-        for op, cargs in cases:
-            cargs = [str(x) for x in cargs]
-            py.append(run_py(mod.PY[op], cargs))
+        _, cases = gen_cases(area, args.seed, args.n)
+        py = run_py_all(area, args.seed, args.n, len(cases), args.timeout)
         t1 = time.time()
         lines = ["\t".join([esc(op)] + [esc(str(x)) for x in cargs]) for op, cargs in cases]
         rs = run_rust(args.bin, lines, args.timeout)
@@ -90,6 +126,11 @@ def main():
             for (op, cargs), (ps, pv), (rs_s, rv) in zip(cases, py, rs):
                 if ps == "PYBUG":
                     kind = "pybug"
+                elif ps == "SKIP":
+                    kind = "skip"
+                elif ps == "PYCRASH":
+                    # python stim itself crashed (upstream bug); stim-rs must not crash.
+                    kind = "pycrash" if rs_s in ("OK", "ERR") else "MISMATCH"
                 elif ps == "OK" and rs_s == "OK":
                     kind = "match" if pv == rv else "MISMATCH"
                 elif ps == "ERR" and rs_s == "ERR":
@@ -97,6 +138,9 @@ def main():
                 else:
                     kind = "MISMATCH"
                 stats[op][kind] += 1
+                if kind == "pycrash":
+                    with open(os.path.join(args.out, f"pycrash_{area}_s{args.seed}.txt"), "a") as pc:
+                        pc.write(f"=== {area}.{op}\n" + "\n--- \n".join(cargs) + f"\n--- rust [{rs_s}]: {rv}\n\n")
                 if kind in ("MISMATCH", "pybug"):
                     total_bad += 1
                     bad.write(f"=== {area}.{op} seed={args.seed}\n")
@@ -107,7 +151,7 @@ def main():
                         shown[op] += 1
                         print(f"[{area}.{op}] {kind}: py[{ps}]={pv[:300]!r} rs[{rs_s}]={rv[:300]!r}"
                               f" args={[str(a)[:200] for a in cargs]!r}")
-        n_match = sum(s["match"] + s["both_err"] for s in stats.values())
+        n_match = sum(s["match"] + s["both_err"] + s["pycrash"] + s["skip"] for s in stats.values())
         line = (f"area={area} cases={len(cases)} agree={n_match} "
                 f"bad={len(cases) - n_match} py={t1 - t0:.1f}s rs={t2 - t1:.1f}s")
         print(line, flush=True)
