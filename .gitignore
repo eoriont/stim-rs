@@ -5,3 +5,4 @@
 __pycache__/
 /target-asan
 /dt_out
+/target-asan128
