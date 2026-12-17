@@ -738,9 +738,6 @@ DemOpsSampleBatch dem_ops_sampler_sample(
 
     DemOpsSampleBatch out;
     out.has_err = return_errors;
-    if (shots == 0) {
-        return out;
-    }
 
     s.set_min_stripes(shots);
     if (has_replay) {
