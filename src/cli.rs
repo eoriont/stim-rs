@@ -7,11 +7,15 @@ use crate::StimError;
 /// exit code means failure. Note that Stim catches many invalid-argument errors internally,
 /// prints them to stderr, and returns a non-zero exit code; other errors are returned as `Err`.
 ///
-/// # Known upstream crash
+/// # Known upstream bugs
 /// This runs Stim's own command line code. As in official Stim, `diagram` with a slice type such as
 /// `timeslice-svg` and a `--tick` range that contains nothing to draw divides by zero, which kills
 /// the process. So does a timeline of a circuit that has detectors but no qubits.
 /// [`Circuit::diagram`](crate::Circuit::diagram) returns an error for these inputs.
+///
+/// `explain_errors` and `diagram` read uninitialized memory, and can print garbage coordinates, for a
+/// circuit that gives a qubit coordinates more than once inside a `REPEAT` block without shifting
+/// enough coordinates. The corresponding [`Circuit`](crate::Circuit) methods return an error.
 ///
 /// # Examples
 /// ```

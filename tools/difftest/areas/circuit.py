@@ -115,7 +115,10 @@ def _insert(t, i, kind, x):
     if kind == "circuit":
         c.insert(i, stim.Circuit(x))
     else:
-        c.insert(i, stim.Circuit(x)[0])
+        item = stim.Circuit(x)[0]
+        if isinstance(item, stim.CircuitRepeatBlock) and item.tag:
+            raise SkipCase("python keeps a dangling pointer to the tag of an inserted repeat block")
+        c.insert(i, item)
     return str(c)
 
 

@@ -8,7 +8,7 @@ import numpy as np
 import stim
 
 import gen
-from common import b, bitrows, bits, packed
+from common import b, bitrows, bits, no_coord_ub, packed
 
 FORMATS = ["01", "b8", "r8", "ptb64", "hits", "dets"]
 SHOT_COUNTS = [0, 1, 2, 3, 5, 7, 8, 9, 13, 15, 16, 17, 31, 32, 33, 63, 64, 65, 127, 128, 129, 255, 256, 257, 311]
@@ -308,6 +308,14 @@ def _io_write(fmt, num_shots_s, cols_s, data_hex, nm_s, nd_s, no_s, in_packed_s)
 
 def _cli(argv_enc, files_in_enc, out_files_enc, stdin_hex, check_stdout_s):
     argv_tmpl = [] if argv_enc == "<EMPTY>" else argv_enc.split("\n")
+    if argv_tmpl and argv_tmpl[0] in ("explain_errors", "diagram"):
+        for line in files_in_enc.split("\n"):
+            name, _, h = line.partition("=")
+            if name.endswith(".stim"):
+                try:
+                    no_coord_ub(bytes.fromhex(h).decode())
+                except ValueError:
+                    pass  # Not a valid circuit; both sides should report that.
     out_files = [x for x in out_files_enc.split(",") if x]
     check_stdout = check_stdout_s == "1"
     with _tmpdir() as d:

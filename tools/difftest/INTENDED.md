@@ -13,6 +13,11 @@ These are deliberately not compared (not generated, or the python side raises `S
   treats the missing shift as 0 (skipped). Fixed in stim-rs; see tests/difftest_regressions.rs.
   Slice, 3d and detector diagrams, `explain_detector_error_model_errors`, `shortest_graphlike_error`
   and `search_for_undetectable_logical_errors` hit the same read; there stim-rs errors (skipped).
+  The command line (`stim_rs::main`) runs upstream's code unguarded and prints garbage too (skipped).
+- `Circuit.insert` of a tagged `CircuitRepeatBlock`: upstream keeps a dangling pointer to the tag, so
+  python can print garbage; stim-rs copies the tag (skipped).
+- `time_reversed_for_flows` with an unsatisfied flow whose input is shorter than the circuit: upstream
+  reads out of bounds while building the error message; stim-rs widens the input first.
 - `timeline-*` diagrams of a circuit with detectors or observables but no qubits: python segfaults;
   stim-rs errors. It also errors when a `tick` range would have left every such annotation undrawn
   but starts within the circuit, where python gives an empty picture.

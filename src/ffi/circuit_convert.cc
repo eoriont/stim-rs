@@ -3,6 +3,8 @@
 #include "stim-rs/src/ffi/base.rs.h"
 #include "stim-rs/src/ffi/circuit_convert.rs.h"
 
+#include <algorithm>
+#include <cstring>
 #include <limits>
 #include <map>
 #include <span>
@@ -272,15 +274,43 @@ rust::Vec<CircuitConvertSolvedFlow> circuit_convert_solve_flow_measurements(
     return out;
 }
 
+// Copies a Pauli string into storage for `storage_qubits` qubits without changing its length.
+static stim::PauliString<W> with_storage_for(const stim::PauliString<W> &src, size_t storage_qubits) {
+    stim::PauliString<W> out(storage_qubits);
+    size_t bytes = std::min(src.xs.num_u8_padded(), out.xs.num_u8_padded());
+    if (bytes > 0) {
+        memcpy(out.xs.u8, src.xs.u8, bytes);
+        memcpy(out.zs.u8, src.zs.u8, bytes);
+    }
+    out.num_qubits = src.num_qubits;
+    out.sign = src.sign;
+    return out;
+}
+
 std::unique_ptr<CircuitHandle> circuit_convert_time_reversed_for_flows(
     const CircuitHandle &circuit,
     const CircuitConvertFlowVec &flows,
     bool dont_turn_measurements_into_resets,
     CircuitConvertFlowVec &out_flows) {
     guard::check_observable_indices(circuit.circuit);
-    std::span<const stim::Flow<W>> span = flows.items;
+    // When a flow isn't satisfied, upstream's error message XORs the flow's input into a Pauli string
+    // covering every qubit, reading out of bounds if the input is shorter. Widening the storage (but
+    // not the length, which is printed) of the inputs avoids that.
+    size_t num_qubits = circuit.circuit.count_qubits();
+    for (const auto &flow : flows.items) {
+        num_qubits = std::max({num_qubits, flow.input.num_qubits, flow.output.num_qubits});
+    }
+    std::vector<stim::Flow<W>> wide = flows.items;
+    for (auto &flow : wide) {
+        flow.input = with_storage_for(flow.input, num_qubits);
+    }
+    std::span<const stim::Flow<W>> span = wide;
     auto [inv_circuit, inv_flows] =
         stim::circuit_inverse_qec<W>(circuit.circuit, span, dont_turn_measurements_into_resets);
+    for (auto &flow : inv_flows) {
+        // The inputs became outputs. Equality compares storage sizes, so undo the widening.
+        flow.output = with_storage_for(flow.output, flow.output.num_qubits);
+    }
     out_flows.items = std::move(inv_flows);
     return std::make_unique<CircuitHandle>(std::move(inv_circuit));
 }

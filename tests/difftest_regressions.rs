@@ -119,3 +119,26 @@ fn unsafe_repeated_qubit_coords_are_rejected_by_diagrams_and_explanations() {
         .diagram(DiagramType::TimesliceSvg, DiagramOptions::default())
         .is_ok());
 }
+
+/// Upstream read past the end of a flow's input while explaining that the flow isn't satisfied, if
+/// the input was shorter than the circuit (found with AddressSanitizer).
+#[test]
+fn time_reversed_for_flows_with_short_inputs() {
+    let flow = |s: &str| s.parse::<Flow>().unwrap();
+    let c = Circuit::from_text("H 0\nS 1\nCX 0 2").unwrap();
+    let err = c
+        .time_reversed_for_flows(&[flow("1 -> XXX")], false)
+        .unwrap_err()
+        .to_string();
+    // python: the same call raises ValueError with this text.
+    assert!(
+        err.contains("(ignoring sign): 1 -> XXX\nChanging the flow to '"),
+        "{err}"
+    );
+
+    // The widened inputs must not leak into the returned flows.
+    let c = Circuit::from_text("R 0\nH 0").unwrap();
+    let (_, flows) = c.time_reversed_for_flows(&[flow("1 -> X")], false).unwrap();
+    // python: [stim.Flow("X -> rec[-1]")]
+    assert_eq!(flows, [flow("X -> rec[-1]")]);
+}
