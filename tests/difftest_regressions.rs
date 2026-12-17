@@ -5,6 +5,18 @@
 
 use stim_rs::*;
 
+// Per-area regression tests found by the area workers of `tools/difftest`.
+#[path = "difftest_regressions/algebra.rs"]
+mod algebra;
+#[path = "difftest_regressions/analysis.rs"]
+mod analysis;
+#[path = "difftest_regressions/convert.rs"]
+mod convert;
+#[path = "difftest_regressions/dem.rs"]
+mod dem;
+#[path = "difftest_regressions/sim.rs"]
+mod sim;
+
 /// Upstream `get_final_qubit_coords` reads past the end of its per-iteration shift vector when a
 /// `QUBIT_COORDS` inside a `REPEAT` block lists more coordinates than the shift vector has
 /// entries. stim-rs used to return heap garbage for those entries.
@@ -50,7 +62,9 @@ fn slice_diagrams_with_no_remaining_ticks_error_instead_of_crashing() {
             ..Default::default()
         };
         assert!(two_ticks.diagram(ty, opts(DiagramTick::from(2))).is_err());
-        assert!(two_ticks.diagram(ty, opts(DiagramTick::from(2..4))).is_err());
+        assert!(two_ticks
+            .diagram(ty, opts(DiagramTick::from(2..4)))
+            .is_err());
         assert!(one_tick.diagram(ty, opts(DiagramTick::from(2))).is_err());
         // python: stim.Circuit('H 0\nTICK\nH 0\nTICK').diagram('timeslice-svg', tick=1) succeeds.
         assert!(two_ticks.diagram(ty, opts(DiagramTick::from(1))).is_ok());

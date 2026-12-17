@@ -107,9 +107,7 @@ pub fn run(op: &str, a: &[String]) -> Option<R> {
                 .to_string())
         })(),
         "c.reference_sample" => (|| Ok(bits(circ(a, 0)?.reference_sample()?)))(),
-        "c.reference_sample_packed" => {
-            (|| Ok(hex(&circ(a, 0)?.reference_sample_bit_packed()?)))()
-        }
+        "c.reference_sample_packed" => (|| Ok(hex(&circ(a, 0)?.reference_sample_bit_packed()?)))(),
         "c.reference_signs" => (|| {
             let (d, o) = circ(a, 0)?.reference_detector_and_observable_signs()?;
             Ok(format!("{}|{}", bits(d), bits(o)))
@@ -142,8 +140,10 @@ pub fn run(op: &str, a: &[String]) -> Option<R> {
         })(),
         "c.slice" => (|| {
             let c = circ(a, 0)?;
-            Ok(c.slice(opt_isize(a, 1)?, opt_isize(a, 2)?, opt_isize(a, 3)?)?
-                .to_string())
+            Ok(
+                c.slice(opt_isize(a, 1)?, opt_isize(a, 2)?, opt_isize(a, 3)?)?
+                    .to_string(),
+            )
         })(),
         "c.pop" => (|| {
             let mut c = circ(a, 0)?;
@@ -193,9 +193,7 @@ pub fn run(op: &str, a: &[String]) -> Option<R> {
             let (x, y) = (circ(a, 0)?, circ(a, 1)?);
             Ok(format!("{}{}", b(x == y), b(x != y)))
         })(),
-        "c.approx_equals" => {
-            (|| Ok(b(circ(a, 0)?.approx_equals(&circ(a, 1)?, a_f64(a, 2)?))))()
-        }
+        "c.approx_equals" => (|| Ok(b(circ(a, 0)?.approx_equals(&circ(a, 1)?, a_f64(a, 2)?))))(),
         "c.generated" => (|| {
             let opts = CircuitGeneratedOptions {
                 after_clifford_depolarization: a_f64(a, 3)?,
@@ -203,7 +201,10 @@ pub fn run(op: &str, a: &[String]) -> Option<R> {
                 before_measure_flip_probability: a_f64(a, 5)?,
                 after_reset_flip_probability: a_f64(a, 6)?,
             };
-            Ok(Circuit::generated(arg(a, 0)?, a_u64(a, 1)? as u32, a_u64(a, 2)?, opts)?.to_string())
+            Ok(
+                Circuit::generated(arg(a, 0)?, a_u64(a, 1)? as u32, a_u64(a, 2)?, opts)?
+                    .to_string(),
+            )
         })(),
         "c.instruction" => (|| {
             let inst = CircuitInstruction::new(
@@ -227,7 +228,8 @@ pub fn run(op: &str, a: &[String]) -> Option<R> {
         "c.file_roundtrip" => (|| {
             let c = circ(a, 0)?;
             let dir = std::env::var("TMPDIR").unwrap_or_else(|_| ".".into());
-            let p = std::path::Path::new(&dir).join(format!("difftest_{}.stim", std::process::id()));
+            let p =
+                std::path::Path::new(&dir).join(format!("difftest_{}.stim", std::process::id()));
             c.to_file(&p)?;
             let text = std::fs::read_to_string(&p)?;
             let back = Circuit::from_file(&p)?;
