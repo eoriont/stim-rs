@@ -138,7 +138,7 @@ impl CompiledDetectorSampler {
         let total_bytes = rows
             .checked_mul(cols.div_ceil(8))
             .ok_or_else(|| StimError::InvalidArgument("sample buffer size overflowed".into()))?;
-        let mut buf = vec![0u8; total_bytes];
+        let mut buf = crate::util::zeroed_output(total_bytes)?;
         let mut empty_obs = [];
         ffi::sampling::sampling_detector_sampler_sample_into_packed(
             self.inner.pin_mut(),
@@ -188,8 +188,8 @@ impl CompiledDetectorSampler {
         let obs_bytes = obs_rows.checked_mul(obs_cols.div_ceil(8)).ok_or_else(|| {
             StimError::InvalidArgument("observable buffer size overflowed".into())
         })?;
-        let mut det_buf = vec![0u8; det_bytes];
-        let mut obs_buf = vec![0u8; obs_bytes];
+        let mut det_buf = crate::util::zeroed_output(det_bytes)?;
+        let mut obs_buf = crate::util::zeroed_output(obs_bytes)?;
         ffi::sampling::sampling_detector_sampler_sample_into_packed(
             self.inner.pin_mut(),
             shots,

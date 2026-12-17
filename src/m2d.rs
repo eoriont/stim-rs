@@ -151,7 +151,7 @@ impl CompiledMeasurementsToDetectionEventsConverter {
         let det_bytes = num_shots
             .checked_mul(det_cols.div_ceil(8))
             .ok_or_else(|| StimError::InvalidArgument("output buffer size overflowed".into()))?;
-        let mut det_buf = vec![0u8; det_bytes];
+        let mut det_buf = crate::util::zeroed_output(det_bytes)?;
         let mut empty_obs = [];
         let (has_sweep, sweep_slice) = match sweep_bits {
             Some(s) => (true, s.as_bytes()),
@@ -213,8 +213,8 @@ impl CompiledMeasurementsToDetectionEventsConverter {
         let obs_bytes = num_shots.checked_mul(num_obs.div_ceil(8)).ok_or_else(|| {
             StimError::InvalidArgument("observable buffer size overflowed".into())
         })?;
-        let mut det_buf = vec![0u8; det_bytes];
-        let mut obs_buf = vec![0u8; obs_bytes];
+        let mut det_buf = crate::util::zeroed_output(det_bytes)?;
+        let mut obs_buf = crate::util::zeroed_output(obs_bytes)?;
         let (has_sweep, sweep_slice) = match sweep_bits {
             Some(s) => (true, s.as_bytes()),
             None => (false, &[][..]),

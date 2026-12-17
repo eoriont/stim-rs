@@ -161,8 +161,10 @@ RawInstruction circuit_ops_instruction_new(
 }
 
 RawInstruction circuit_ops_instruction_from_str(rust::Str text) {
+    guard::check_text_nesting(text.data(), text.size(), "Instruction text");
     stim::Circuit host;
     host.append_from_text(to_sv(text));
+    guard::check_circuit_args(host, "Instruction text");
     if (host.operations.size() != 1 || host.operations[0].gate_type == stim::GateType::REPEAT) {
         throw std::invalid_argument("Given text didn't parse to a single CircuitInstruction.");
     }
@@ -472,10 +474,16 @@ void circuit_ops_iadd(CircuitHandle &lhs, const CircuitHandle &rhs) {
 
 std::unique_ptr<CircuitHandle> circuit_ops_mul(
     const CircuitHandle &circuit, uint64_t repetitions) {
+    if (repetitions > 1) {
+        guard::check_circuit_depth(guard::circuit_depth(circuit.circuit) + 1, "Repeating this circuit");
+    }
     return std::make_unique<CircuitHandle>(circuit.circuit * repetitions);
 }
 
 void circuit_ops_imul(CircuitHandle &circuit, uint64_t repetitions) {
+    if (repetitions > 1) {
+        guard::check_circuit_depth(guard::circuit_depth(circuit.circuit) + 1, "Repeating this circuit");
+    }
     circuit.circuit *= repetitions;
 }
 
@@ -502,10 +510,14 @@ void circuit_ops_append(
 
 void circuit_ops_append_repeat_block(
     CircuitHandle &circuit, uint64_t repeat_count, const CircuitHandle &body, rust::Str tag) {
+    guard::check_circuit_depth(guard::circuit_depth(body.circuit) + 1, "Appending this REPEAT block");
     circuit.circuit.append_repeat_block(repeat_count, body.circuit, to_sv(tag));
 }
 
 void circuit_ops_append_from_text(CircuitHandle &circuit, rust::Str text) {
+    guard::check_text_nesting(text.data(), text.size(), "Circuit text");
+    // Validate the text on its own first, so a rejected argument doesn't leave `circuit` half-appended.
+    guard::check_circuit_args(stim::Circuit(to_sv(text)), "Circuit text");
     circuit.circuit.append_from_text(to_sv(text));
 }
 
@@ -526,6 +538,7 @@ void circuit_ops_insert_repeat_block(
     if (repeat_count == 0) {
         throw std::invalid_argument("Can't repeat 0 times.");
     }
+    guard::check_circuit_depth(guard::circuit_depth(body.circuit) + 1, "Inserting this REPEAT block");
     if (index > circuit.circuit.operations.size()) {
         throw std::invalid_argument("index > operations.size()");
     }

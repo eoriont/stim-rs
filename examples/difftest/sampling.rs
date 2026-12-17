@@ -35,12 +35,12 @@ impl Drop for TempDir {
 }
 
 fn unhex(s: &str) -> Result<Vec<u8>, Box<dyn Error>> {
-    if !s.len().is_multiple_of(2) {
+    if s.len() % 2 != 0 {
         return fail("odd hex length");
     }
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len() / 2);
-    for chunk in bytes.as_chunks::<2>().0 {
+    for chunk in bytes.chunks_exact(2) {
         let hi = (chunk[0] as char).to_digit(16).ok_or("bad hex")?;
         let lo = (chunk[1] as char).to_digit(16).ok_or("bad hex")?;
         out.push(((hi << 4) | lo) as u8);

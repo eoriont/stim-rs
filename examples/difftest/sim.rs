@@ -32,7 +32,7 @@ fn parse_opt_u64(s: &str) -> Result<Option<u64>, Box<dyn Error>> {
 }
 
 fn from_hex(s: &str) -> Result<Vec<u8>, Box<dyn Error>> {
-    if !s.len().is_multiple_of(2) {
+    if s.len() % 2 != 0 {
         return fail("odd hex length");
     }
     let mut out = Vec::with_capacity(s.len() / 2);
@@ -400,7 +400,7 @@ fn run_flip_seq(sim: &mut FlipSimulator, seq: &str) -> Result<Vec<String>, Box<d
                 if kind == "int" {
                     let v: u8 = val.parse()?;
                     sim.set_pauli_flip(v, q, inst)?;
-                } else if val.len() == 1 && (q + inst).is_multiple_of(2) {
+                } else if val.len() == 1 && (q + inst) % 2 == 0 {
                     let ch = val.chars().next().unwrap();
                     sim.set_pauli_flip(ch, q, inst)?;
                 } else {

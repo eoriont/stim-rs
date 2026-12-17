@@ -23,6 +23,7 @@
 #include "stim/stabilizers/flow.h"
 #include "stim/stabilizers/tableau.h"
 #include "stim/util_top/circuit_to_dem.h"
+#include "stim_rs/guard.h"
 
 #ifdef __clang__
 #pragma clang diagnostic pop
@@ -72,6 +73,7 @@ struct RawInstruction;
 /// Appends with validation and fusion. Throws std::invalid_argument on bad input.
 void append_raw_instruction(stim::Circuit &circuit, const RawInstruction &instruction);
 
+void check_output_bytes(uint64_t bytes);
 std::unique_ptr<CircuitHandle> circuit_empty();
 bool circuit_eq(const CircuitHandle &lhs, const CircuitHandle &rhs);
 void circuit_append_raw(CircuitHandle &circuit, const RawInstruction &instruction);

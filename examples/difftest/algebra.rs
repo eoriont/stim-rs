@@ -11,7 +11,7 @@ fn opt_isize(a: &[String], i: usize) -> Result<Option<isize>, Box<dyn Error>> {
 }
 
 fn dec_hex_bytes(s: &str) -> Result<Vec<u8>, Box<dyn Error>> {
-    if !s.len().is_multiple_of(2) {
+    if s.len() % 2 != 0 {
         return fail(format!("odd hex length: {s:?}"));
     }
     let mut out = Vec::with_capacity(s.len() / 2);

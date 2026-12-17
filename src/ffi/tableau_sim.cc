@@ -33,6 +33,22 @@ namespace {
 
 constexpr size_t MAX_STATE_VECTOR_QUBITS = 29;
 
+/// Grows the simulator to `n` qubits, first checking that the grown tableau can be allocated.
+void ensure_sim_qubits(stim::TableauSimulator<W> &sim, size_t n) {
+    if (n > sim.inv_state.num_qubits) {
+        guard::check_tableau(n, "A simulator of this many qubits");
+    }
+    sim.ensure_large_enough_for_qubits(n);
+}
+
+/// Checks that a Pauli observable can be applied to the simulator without growing it absurdly.
+void check_observable_size(const stim::TableauSimulator<W> &sim, size_t n) {
+    if (n > sim.inv_state.num_qubits) {
+        // +1 for the ancilla qubit that peek_observable_expectation adds.
+        guard::check_tableau(n + 1, "A simulator of this many qubits");
+    }
+}
+
 std::vector<stim::GateTarget> make_qubit_targets_and_ensure_size(
     stim::TableauSimulator<W> &sim, rust::Slice<const uint32_t> targets) {
     std::vector<stim::GateTarget> gate_targets;
@@ -48,7 +64,7 @@ std::vector<stim::GateTarget> make_qubit_targets_and_ensure_size(
         gate_targets.push_back(stim::GateTarget::qubit(q));
     }
     if (!targets.empty()) {
-        sim.ensure_large_enough_for_qubits(static_cast<size_t>(max_q) + 1);
+        ensure_sim_qubits(sim, static_cast<size_t>(max_q) + 1);
     }
     return gate_targets;
 }
@@ -103,6 +119,7 @@ void tableau_sim_set_num_qubits(TableauSimulatorHandle &sim, uint32_t new_num_qu
     if (new_num_qubits > stim::TARGET_VALUE_MASK) {
         throw std::invalid_argument("new_num_qubits exceeds maximum allowed value.");
     }
+    guard::check_tableau(new_num_qubits, "A simulator of this many qubits");
     sim.sim.set_num_qubits(static_cast<size_t>(new_num_qubits));
 }
 
@@ -168,6 +185,12 @@ void tableau_sim_set_state_from_stabilizers(
     const TableauSimPauliList &stabilizers,
     bool allow_redundant,
     bool allow_underconstrained) {
+    size_t max_len = 0;
+    for (const auto &p : stabilizers.items) {
+        max_len = std::max(max_len, p.value.num_qubits);
+    }
+    guard::check_tableau(max_len, "A simulator of this many qubits");
+    guard::check_table(stabilizers.items.size(), max_len, "The stabilizer table");
     std::vector<stim::PauliString<W>> converted;
     converted.reserve(stabilizers.items.size());
     for (const auto &p : stabilizers.items) {
@@ -181,6 +204,7 @@ void tableau_sim_set_state_from_stabilizers(
 }
 
 void tableau_sim_do_circuit(TableauSimulatorHandle &sim, const CircuitHandle &circuit) {
+    check_observable_size(sim.sim, circuit.circuit.count_qubits());
     sim.sim.safe_do_circuit(circuit.circuit);
 }
 
@@ -190,7 +214,7 @@ void tableau_sim_do_circuit_repeated(
 }
 
 void tableau_sim_do_pauli_string(TableauSimulatorHandle &sim, const PauliStringHandle &pauli_string) {
-    sim.sim.ensure_large_enough_for_qubits(pauli_string.value.value.num_qubits);
+    ensure_sim_qubits(sim.sim, pauli_string.value.value.num_qubits);
     sim.sim.paulis(pauli_string.value.value);
 }
 
@@ -212,6 +236,13 @@ void tableau_sim_do_instruction(TableauSimulatorHandle &sim, const RawInstructio
         targets,
         std::string_view(instruction.tag.data(), instruction.tag.size()));
     ci.validate();
+    size_t needed = 0;
+    for (const auto &t : ci.targets) {
+        if (t.has_qubit_value()) {
+            needed = std::max(needed, static_cast<size_t>(t.qubit_value()) + 1);
+        }
+    }
+    check_observable_size(sim.sim, needed);
     sim.sim.do_operation_ensure_size(ci);
 }
 
@@ -244,7 +275,7 @@ void tableau_sim_do_tableau(
         target_vec.push_back(static_cast<size_t>(q));
     }
     if (!target_vec.empty()) {
-        sim.sim.ensure_large_enough_for_qubits(max_target + 1);
+        ensure_sim_qubits(sim.sim, max_target + 1);
     }
     sim.sim.apply_tableau(tableau.value, target_vec);
 }
@@ -272,7 +303,7 @@ void tableau_sim_do_gate(
     stim::CircuitInstruction ci(gate.id, gate_args, gate_targets, "");
     ci.validate();
     if (!gate_targets.empty()) {
-        sim.sim.ensure_large_enough_for_qubits(static_cast<size_t>(max_q) + 1);
+        ensure_sim_qubits(sim.sim, static_cast<size_t>(max_q) + 1);
     }
     sim.sim.do_gate(ci);
 }
@@ -281,7 +312,7 @@ bool tableau_sim_measure(TableauSimulatorHandle &sim, uint32_t target) {
     if (target > stim::TARGET_VALUE_MASK) {
         throw std::invalid_argument("Target qubit index exceeds maximum allowed value.");
     }
-    sim.sim.ensure_large_enough_for_qubits(static_cast<size_t>(target) + 1);
+    ensure_sim_qubits(sim.sim, static_cast<size_t>(target) + 1);
     stim::GateTarget g = stim::GateTarget::qubit(target);
     sim.sim.do_MZ(stim::CircuitInstruction{stim::GateType::M, {}, &g, ""});
     return static_cast<bool>(sim.sim.measurement_record.storage.back());
@@ -307,7 +338,7 @@ std::unique_ptr<PauliStringHandle> tableau_sim_measure_kickback(
     if (target > stim::TARGET_VALUE_MASK) {
         throw std::invalid_argument("Target qubit index exceeds maximum allowed value.");
     }
-    sim.sim.ensure_large_enough_for_qubits(static_cast<size_t>(target) + 1);
+    ensure_sim_qubits(sim.sim, static_cast<size_t>(target) + 1);
     auto result = sim.sim.measure_kickback_z(stim::GateTarget::qubit(target));
     out_result = result.first;
     if (result.second.num_qubits == 0) {
@@ -323,6 +354,7 @@ bool tableau_sim_measure_observable(
         throw std::invalid_argument(
             "Observable isn't Hermitian; it has imaginary sign. Need observable.sign in [1, -1].");
     }
+    check_observable_size(sim.sim, observable.value.value.num_qubits);
     return sim.sim.measure_pauli_string(observable.value.value, flip_probability);
 }
 
@@ -364,6 +396,7 @@ int8_t tableau_sim_peek_observable_expectation(
         throw std::invalid_argument(
             "Observable isn't Hermitian; it has imaginary sign. Need observable.sign in [1, -1].");
     }
+    check_observable_size(sim.sim, observable.value.value.num_qubits);
     return sim.sim.peek_observable_expectation(observable.value.value);
 }
 
@@ -391,6 +424,7 @@ void tableau_sim_postselect_observable(
         throw std::invalid_argument(
             "Observable isn't Hermitian; it has imaginary sign. Need observable.sign in [1, -1].");
     }
+    check_observable_size(sim.sim, observable.value.value.num_qubits);
     sim.sim.postselect_observable(observable.value.value, desired_value);
 }
 

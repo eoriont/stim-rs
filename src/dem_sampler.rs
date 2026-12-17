@@ -139,9 +139,9 @@ impl CompiledDemSampler {
         } else {
             0
         };
-        let mut det_buf = vec![0u8; det_bytes];
-        let mut obs_buf = vec![0u8; obs_bytes];
-        let mut err_buf = vec![0u8; err_bytes];
+        let mut det_buf = crate::util::zeroed_output(det_bytes)?;
+        let mut obs_buf = crate::util::zeroed_output(obs_bytes)?;
+        let mut err_buf = crate::util::zeroed_output(err_bytes)?;
         dem_ops::dem_ops_sampler_sample_into_packed(
             self.inner.pin_mut(),
             shots,

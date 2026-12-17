@@ -91,3 +91,24 @@ pub(crate) fn bytes_to_string(bytes: Vec<u8>) -> String {
         Err(err) => String::from_utf8_lossy(&err.into_bytes()).into_owned(),
     }
 }
+
+/// Allocates a zeroed output buffer, returning an error (instead of aborting the process, as `vec!`
+/// would) when the size exceeds what this machine or its memory limits can provide.
+pub(crate) fn zeroed_output(len: usize) -> Result<Vec<u8>, StimError> {
+    if len == 0 {
+        return Ok(Vec::new());
+    }
+    crate::ffi::check_output_bytes(len as u64)?;
+    let too_big = || StimError::InvalidArgument(format!("can't allocate {len} bytes of output"));
+    let layout = std::alloc::Layout::array::<u8>(len).map_err(|_| too_big())?;
+    // SAFETY: `layout` has nonzero size. The pointer is checked for null, is zero-initialized for
+    // `len` bytes, and comes from the global allocator with the exact layout of a `Vec<u8>` whose
+    // capacity is `len`.
+    unsafe {
+        let ptr = std::alloc::alloc_zeroed(layout);
+        if ptr.is_null() {
+            return Err(too_big());
+        }
+        Ok(Vec::from_raw_parts(ptr, len, len))
+    }
+}

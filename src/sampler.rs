@@ -243,7 +243,7 @@ impl CompiledMeasurementSampler {
         let total_bytes = shots
             .checked_mul(cols.div_ceil(8))
             .ok_or_else(|| StimError::InvalidArgument("sample buffer size overflowed".into()))?;
-        let mut buf = vec![0u8; total_bytes];
+        let mut buf = crate::util::zeroed_output(total_bytes)?;
         ffi::sampling::sampling_measurement_sampler_sample_into_packed(
             self.inner.pin_mut(),
             shots,

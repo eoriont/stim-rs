@@ -12,6 +12,8 @@ mod ffi {
         type CliffordStringHandle;
         type FlowHandle;
 
+        /// Fails if a buffer of this size exceeds the memory limit.
+        fn check_output_bytes(bytes: u64) -> Result<()>;
         fn circuit_empty() -> UniquePtr<CircuitHandle>;
         fn circuit_eq(lhs: &CircuitHandle, rhs: &CircuitHandle) -> bool;
         /// Validates and appends one (non-REPEAT) instruction, fusing like `stim.Circuit.append`.

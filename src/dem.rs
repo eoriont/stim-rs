@@ -754,16 +754,9 @@ impl DetectorErrorModel {
 
     /// Reads a detector error model from a file path. Mirrors `stim.DetectorErrorModel.from_file`.
     pub fn from_file(path: impl AsRef<Path>) -> Result<Self, StimError> {
-        let path = path.as_ref();
-        if let Some(s) = path.to_str() {
-            let inner = dem_ops::dem_ops_from_file(s)?;
-            Ok(Self::from_inner(inner))
-        } else {
-            let text = std::fs::read_to_string(path).map_err(|e| {
-                StimError::InvalidArgument(format!("Failed to read '{}': {e}", path.display()))
-            })?;
-            Self::from_text(&text)
-        }
+        // Read on the Rust side so the text is checked to be UTF-8: Stim keeps tag bytes verbatim, and
+        // a non-UTF-8 tag would later make `to_string` abort inside the bridge.
+        Self::from_text(&read_dem_file(path.as_ref())?)
     }
 
     /// Reads a detector error model from any [`Read`] stream.
@@ -1305,8 +1298,8 @@ impl DetectorErrorModel {
 
     /// Parses and appends instructions from a `.dem` file at `path`.
     pub fn append_from_file(&mut self, path: &str) -> Result<(), StimError> {
-        dem_ops::dem_ops_append_from_file(self.inner.pin_mut(), path)?;
-        Ok(())
+        let text = read_dem_file(Path::new(path))?;
+        self.append_from_text(&text)
     }
 
     #[allow(dead_code)]
@@ -1315,6 +1308,12 @@ impl DetectorErrorModel {
             .as_ref()
             .expect("DetectorErrorModel handle unexpectedly null (internal bug)")
     }
+}
+
+fn read_dem_file(path: &Path) -> Result<String, StimError> {
+    std::fs::read_to_string(path).map_err(|e| {
+        StimError::InvalidArgument(format!("Failed to read '{}': {e}", path.display()))
+    })
 }
 
 /// Iterator over top-level items of a [`DetectorErrorModel`].

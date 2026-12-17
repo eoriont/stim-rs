@@ -7,6 +7,11 @@ use crate::StimError;
 /// exit code means failure. Note that Stim catches many invalid-argument errors internally,
 /// prints them to stderr, and returns a non-zero exit code; other errors are returned as `Err`.
 ///
+/// # Known upstream crash
+/// This runs Stim's own command line code. As in official Stim, `diagram` with a slice type such as
+/// `timeslice-svg` and a `--tick` range that contains nothing to draw divides by zero, which kills
+/// the process. [`Circuit::diagram`](crate::Circuit::diagram) returns an error for the same input.
+///
 /// # Examples
 /// ```
 /// use stim_rs::*;

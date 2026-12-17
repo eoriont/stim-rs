@@ -769,7 +769,7 @@ impl FlipSimulator {
             let total = rows
                 .checked_mul(cols.div_ceil(8))
                 .ok_or_else(|| StimError::Conversion("bit table size overflow".into()))?;
-            let mut bytes = vec![0u8; total];
+            let mut bytes = crate::util::zeroed_output(total)?;
             ffi::flip_sim::flip_sim_export_table_into(
                 self.as_ref(),
                 kind,

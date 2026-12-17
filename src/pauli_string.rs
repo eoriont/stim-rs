@@ -864,8 +864,19 @@ impl PauliString {
     }
 
     /// Converts this `PauliString` into an equivalent [`Tableau`] (global phase is discarded).
+    ///
+    /// # Panics
+    /// Panics if the tableau (quadratic in the length) can't fit in memory; use
+    /// [`PauliString::try_to_tableau`] to get an error instead.
     pub fn to_tableau(&self) -> Tableau {
-        Tableau::from_inner(pffi::pauli_to_tableau(self.as_ref()))
+        self.try_to_tableau()
+            .unwrap_or_else(|e| panic!("PauliString::to_tableau: {e}"))
+    }
+
+    /// Converts this `PauliString` into an equivalent [`Tableau`], returning an error if the
+    /// tableau would be too large to allocate.
+    pub fn try_to_tableau(&self) -> Result<Tableau, StimError> {
+        Ok(Tableau::from_inner(pffi::pauli_to_tableau(self.as_ref())?))
     }
 
     /// Decomposes this `PauliString` into unpacked `(xs, zs)` boolean vectors (`I=00, X=10, Y=11, Z=01`).

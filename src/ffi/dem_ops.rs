@@ -133,11 +133,6 @@ mod bridge {
             model: &DetectorErrorModelHandle,
             ignore_ungraphlike_errors: bool,
         ) -> Result<UniquePtr<DetectorErrorModelHandle>>;
-        fn dem_ops_from_file(path: &str) -> Result<UniquePtr<DetectorErrorModelHandle>>;
-        fn dem_ops_append_from_file(
-            model: Pin<&mut DetectorErrorModelHandle>,
-            path: &str,
-        ) -> Result<()>;
         fn dem_ops_append_instruction(
             model: Pin<&mut DetectorErrorModelHandle>,
             kind: u8,

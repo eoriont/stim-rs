@@ -1044,8 +1044,8 @@ impl AddAssign<Circuit> for Circuit {
 impl Mul<u64> for &Circuit {
     type Output = Circuit;
 
-    /// Repeats the circuit `rhs` times. Panics if a fused repetition count overflows `u64`;
-    /// use [`Circuit::repeated`] for a fallible version.
+    /// Repeats the circuit `rhs` times. Panics if a fused repetition count overflows `u64` or the
+    /// result would nest REPEAT blocks too deeply; use [`Circuit::repeated`] for a fallible version.
     fn mul(self, rhs: u64) -> Self::Output {
         self.repeated(rhs)
             .expect("circuit repetition count overflow")
@@ -1055,8 +1055,8 @@ impl Mul<u64> for &Circuit {
 impl Mul<u64> for Circuit {
     type Output = Circuit;
 
-    /// Repeats the circuit `rhs` times. Panics if a fused repetition count overflows `u64`;
-    /// use [`Circuit::repeated`] for a fallible version.
+    /// Repeats the circuit `rhs` times. Panics if a fused repetition count overflows `u64` or the
+    /// result would nest REPEAT blocks too deeply; use [`Circuit::repeated`] for a fallible version.
     fn mul(self, rhs: u64) -> Self::Output {
         (&self).mul(rhs)
     }
@@ -1065,8 +1065,8 @@ impl Mul<u64> for Circuit {
 impl Mul<&Circuit> for u64 {
     type Output = Circuit;
 
-    /// Repeats `rhs` `self` times. Panics if a fused repetition count overflows `u64`;
-    /// use [`Circuit::repeated`] for a fallible version.
+    /// Repeats `rhs` `self` times. Panics if a fused repetition count overflows `u64` or the
+    /// result would nest REPEAT blocks too deeply; use [`Circuit::repeated`] for a fallible version.
     fn mul(self, rhs: &Circuit) -> Self::Output {
         rhs.repeated(self)
             .expect("circuit repetition count overflow")
@@ -1076,16 +1076,17 @@ impl Mul<&Circuit> for u64 {
 impl Mul<Circuit> for u64 {
     type Output = Circuit;
 
-    /// Repeats `rhs` `self` times. Panics if a fused repetition count overflows `u64`;
-    /// use [`Circuit::repeated`] for a fallible version.
+    /// Repeats `rhs` `self` times. Panics if a fused repetition count overflows `u64` or the
+    /// result would nest REPEAT blocks too deeply; use [`Circuit::repeated`] for a fallible version.
     fn mul(self, rhs: Circuit) -> Self::Output {
         self * &rhs
     }
 }
 
 impl MulAssign<u64> for Circuit {
-    /// Repeats the circuit in place `rhs` times. Panics if a fused repetition count overflows `u64`;
-    /// use [`Circuit::repeat_in_place`] for a fallible version.
+    /// Repeats the circuit in place `rhs` times. Panics if a fused repetition count overflows `u64`
+    /// or the result would nest REPEAT blocks too deeply; use [`Circuit::repeat_in_place`] for a
+    /// fallible version.
     fn mul_assign(&mut self, rhs: u64) {
         self.repeat_in_place(rhs)
             .expect("circuit repetition count overflow");

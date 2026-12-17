@@ -11,11 +11,19 @@ pub struct BitTable {
 
 impl BitTable {
     /// Creates an all-zero table.
+    ///
+    /// # Panics
+    /// Panics if `rows * ceil(cols / 8)` overflows `usize`.
     pub fn new(rows: usize, cols: usize) -> Self {
+        // An unchecked product would wrap in release builds, leaving a tiny buffer behind a huge
+        // shape that the bridge then trusts.
+        let len = rows
+            .checked_mul(cols.div_ceil(8))
+            .unwrap_or_else(|| panic!("BitTable::new({rows}, {cols}) overflows usize"));
         Self {
             rows,
             cols,
-            data: vec![0; rows * cols.div_ceil(8)],
+            data: vec![0; len],
         }
     }
 

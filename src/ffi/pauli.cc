@@ -72,6 +72,7 @@ std::unique_ptr<PauliStringHandle> pauli_from_paulis(rust::Slice<const uint8_t> 
 
 std::unique_ptr<PauliStringHandle> pauli_random(
     size_t num_qubits, bool allow_imaginary, uint64_t seed, bool use_seed) {
+    guard::check_pauli(num_qubits, "A PauliString of this many qubits");
     auto rng = make_rng(seed, use_seed);
     auto ps = stim::PauliString<W>::random(num_qubits, rng);
     bool imag = allow_imaginary ? ((rng() & 1) != 0) : false;
@@ -209,11 +210,13 @@ bool pauli_commutes(const PauliStringHandle &a, const PauliStringHandle &b) {
 
 std::unique_ptr<PauliStringHandle> pauli_add(const PauliStringHandle &lhs, const PauliStringHandle &rhs) {
     check_add_overflow(lhs.value.value.num_qubits, rhs.value.value.num_qubits);
+    guard::check_pauli(lhs.value.value.num_qubits + rhs.value.value.num_qubits, "The concatenated PauliString");
     return std::make_unique<PauliStringHandle>(PauliStringHandle{lhs.value + rhs.value});
 }
 
 void pauli_iadd(PauliStringHandle &lhs, const PauliStringHandle &rhs) {
     check_add_overflow(lhs.value.value.num_qubits, rhs.value.value.num_qubits);
+    guard::check_pauli(lhs.value.value.num_qubits + rhs.value.value.num_qubits, "The concatenated PauliString");
     lhs.value += rhs.value;
 }
 
@@ -243,11 +246,13 @@ void pauli_idiv_phase(PauliStringHandle &lhs, float re, float im) {
 
 std::unique_ptr<PauliStringHandle> pauli_mul_repeat(const PauliStringHandle &lhs, size_t power) {
     check_mul_overflow(lhs.value.value.num_qubits, power);
+    guard::check_pauli(lhs.value.value.num_qubits * power, "The repeated PauliString");
     return std::make_unique<PauliStringHandle>(PauliStringHandle{lhs.value * power});
 }
 
 void pauli_imul_repeat(PauliStringHandle &lhs, size_t power) {
     check_mul_overflow(lhs.value.value.num_qubits, power);
+    guard::check_pauli(lhs.value.value.num_qubits * power, "The repeated PauliString");
     lhs.value *= power;
 }
 
@@ -258,6 +263,7 @@ std::unique_ptr<PauliStringHandle> pauli_neg(const PauliStringHandle &p) {
 }
 
 std::unique_ptr<TableauHandle> pauli_to_tableau(const PauliStringHandle &p) {
+    guard::check_tableau(p.value.value.num_qubits, "A Tableau of this many qubits");
     return std::make_unique<TableauHandle>(
         TableauHandle{stim::Tableau<W>::from_pauli_string(p.value.value)});
 }
@@ -348,6 +354,7 @@ rust::Vec<PauliComplexF32> pauli_to_unitary_matrix(const PauliStringHandle &p, r
     size_t n = size_t{1} << q;
     check_mul_overflow(n, n);
     size_t total = n * n;
+    guard::check_bytes(guard::sat_mul(total, sizeof(PauliComplexF32)), "A unitary matrix of this many qubits");
 
     rust::Vec<PauliComplexF32> buffer;
     buffer.reserve(total);
@@ -578,6 +585,7 @@ std::unique_ptr<PauliStringHandle> pauli_before_tableau(
 std::unique_ptr<PauliStringIteratorHandle> pauli_iter_all(
     size_t num_qubits, size_t min_weight, bool has_max_weight, int64_t max_weight, rust::Str allowed_paulis) {
     std::string_view allowed(allowed_paulis.data(), allowed_paulis.size());
+    guard::check_pauli(num_qubits, "A PauliString of this many qubits");
     bool allow_x = false;
     bool allow_y = false;
     bool allow_z = false;

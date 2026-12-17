@@ -165,6 +165,7 @@ std::unique_ptr<CircuitHandle> circuit_convert_inverse(const CircuitHandle &circ
 
 std::unique_ptr<TableauHandle> circuit_convert_to_tableau(
     const CircuitHandle &circuit, bool ignore_noise, bool ignore_measurement, bool ignore_reset) {
+    guard::check_tableau(circuit.circuit.count_qubits(), "A Tableau of this many qubits");
     return std::make_unique<TableauHandle>(
         TableauHandle{stim::circuit_to_tableau<W>(circuit.circuit, ignore_noise, ignore_measurement, ignore_reset)});
 }
@@ -215,6 +216,7 @@ rust::String circuit_convert_to_crumble_url(
 }
 
 bool circuit_convert_has_flow(const CircuitHandle &circuit, const FlowHandle &flow, bool unsigned_only) {
+    guard::check_observable_indices(circuit.circuit);
     std::span<const stim::Flow<W>> flows = {&flow.value, 1};
     if (unsigned_only) {
         return stim::check_if_circuit_has_unsigned_stabilizer_flows<W>(circuit.circuit, flows)[0];
@@ -225,6 +227,7 @@ bool circuit_convert_has_flow(const CircuitHandle &circuit, const FlowHandle &fl
 
 bool circuit_convert_has_all_flows(
     const CircuitHandle &circuit, const CircuitConvertFlowVec &flows, bool unsigned_only) {
+    guard::check_observable_indices(circuit.circuit);
     std::span<const stim::Flow<W>> span = flows.items;
     std::vector<bool> results;
     if (unsigned_only) {
@@ -242,6 +245,7 @@ bool circuit_convert_has_all_flows(
 }
 
 std::unique_ptr<CircuitConvertFlowVec> circuit_convert_flow_generators(const CircuitHandle &circuit) {
+    guard::check_observable_indices(circuit.circuit);
     auto out = std::make_unique<CircuitConvertFlowVec>();
     out->items = stim::circuit_flow_generators<W>(circuit.circuit);
     return out;
@@ -249,6 +253,7 @@ std::unique_ptr<CircuitConvertFlowVec> circuit_convert_flow_generators(const Cir
 
 rust::Vec<CircuitConvertSolvedFlow> circuit_convert_solve_flow_measurements(
     const CircuitHandle &circuit, const CircuitConvertFlowVec &flows) {
+    guard::check_observable_indices(circuit.circuit);
     std::span<const stim::Flow<W>> span = flows.items;
     auto solution = stim::solve_for_flow_measurements<W>(circuit.circuit, span);
     rust::Vec<CircuitConvertSolvedFlow> out;
@@ -272,6 +277,7 @@ std::unique_ptr<CircuitHandle> circuit_convert_time_reversed_for_flows(
     const CircuitConvertFlowVec &flows,
     bool dont_turn_measurements_into_resets,
     CircuitConvertFlowVec &out_flows) {
+    guard::check_observable_indices(circuit.circuit);
     std::span<const stim::Flow<W>> span = flows.items;
     auto [inv_circuit, inv_flows] =
         stim::circuit_inverse_qec<W>(circuit.circuit, span, dont_turn_measurements_into_resets);
@@ -316,6 +322,12 @@ rust::String circuit_convert_circuit_diagram(
     if (!has_tick) {
         tick_min = 0;
         num_ticks = UINT64_MAX;
+    } else {
+        // Upstream clamps the tick count with `count_ticks() - start + 1`, which wraps when `start`
+        // is past the end of the circuit and leaves a huge range (an effectively endless diagram).
+        uint64_t circuit_ticks = circuit.circuit.count_ticks();
+        uint64_t available = tick_min <= circuit_ticks + 1 ? circuit_ticks + 2 - tick_min : 1;
+        num_ticks = std::min(num_ticks, available);
     }
 
     std::string_view type(diagram_type.data(), diagram_type.size());
