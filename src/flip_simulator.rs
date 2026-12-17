@@ -1,6 +1,8 @@
 use crate::ffi;
 use crate::util::{bool_vec_from_u8, to_usize};
-use crate::{BitTable, Circuit, CircuitInstruction, PauliString, StimError};
+use crate::{
+    BitTable, Circuit, CircuitInstruction, CircuitItem, CircuitRepeatBlock, PauliString, StimError,
+};
 use cxx::UniquePtr;
 use std::fmt;
 
@@ -50,6 +52,63 @@ impl IntoPauliFlip for &str {
                 "invalid pauli string {other:?}; expected \"I\", \"_\", \"X\", \"Y\", or \"Z\""
             ))),
         }
+    }
+}
+
+/// An operation that can be applied to a [`FlipSimulator`] via [`FlipSimulator::do_operation`].
+pub trait FlipSimOperation {
+    /// Applies this operation to the simulator.
+    fn apply_to_flip_simulator(self, sim: &mut FlipSimulator) -> Result<(), StimError>;
+}
+
+impl FlipSimOperation for &Circuit {
+    fn apply_to_flip_simulator(self, sim: &mut FlipSimulator) -> Result<(), StimError> {
+        sim.do_circuit(self)
+    }
+}
+
+impl FlipSimOperation for Circuit {
+    fn apply_to_flip_simulator(self, sim: &mut FlipSimulator) -> Result<(), StimError> {
+        sim.do_circuit(&self)
+    }
+}
+
+impl FlipSimOperation for &CircuitInstruction {
+    fn apply_to_flip_simulator(self, sim: &mut FlipSimulator) -> Result<(), StimError> {
+        sim.do_instruction(self)
+    }
+}
+
+impl FlipSimOperation for CircuitInstruction {
+    fn apply_to_flip_simulator(self, sim: &mut FlipSimulator) -> Result<(), StimError> {
+        sim.do_instruction(&self)
+    }
+}
+
+impl FlipSimOperation for &CircuitRepeatBlock {
+    fn apply_to_flip_simulator(self, sim: &mut FlipSimulator) -> Result<(), StimError> {
+        sim.do_repeat_block(self)
+    }
+}
+
+impl FlipSimOperation for CircuitRepeatBlock {
+    fn apply_to_flip_simulator(self, sim: &mut FlipSimulator) -> Result<(), StimError> {
+        sim.do_repeat_block(&self)
+    }
+}
+
+impl FlipSimOperation for &CircuitItem {
+    fn apply_to_flip_simulator(self, sim: &mut FlipSimulator) -> Result<(), StimError> {
+        match self {
+            CircuitItem::Instruction(inst) => sim.do_instruction(inst),
+            CircuitItem::RepeatBlock(block) => sim.do_repeat_block(block),
+        }
+    }
+}
+
+impl FlipSimOperation for CircuitItem {
+    fn apply_to_flip_simulator(self, sim: &mut FlipSimulator) -> Result<(), StimError> {
+        (&self).apply_to_flip_simulator(sim)
     }
 }
 
@@ -288,6 +347,35 @@ impl FlipSimulator {
         )?))
     }
 
+    /// Applies a [`Circuit`], [`CircuitInstruction`], [`CircuitRepeatBlock`], or [`CircuitItem`]
+    /// to the simulator's state.
+    ///
+    /// Mirrors Python's `FlipSimulator.do` (renamed because `do` is a keyword in Rust).
+    ///
+    /// # Examples
+    /// ```
+    /// use stim_rs::*;
+    ///
+    /// let mut sim = FlipSimulator::new(
+    ///     1,
+    ///     FlipSimulatorOptions {
+    ///         disable_stabilizer_randomization: true,
+    ///         ..Default::default()
+    ///     },
+    /// )?;
+    /// let circuit = Circuit::from_text("X_ERROR(1) 0 1 3\nREPEAT 5 {\n    H 0\n    C_XYZ 1\n}")?;
+    /// sim.do_operation(&circuit)?;
+    /// assert_eq!(sim.peek_pauli_flip(0)?.to_string(), "+ZZ_X");
+    /// sim.do_operation(circuit.get(0).unwrap())?;
+    /// assert_eq!(sim.peek_pauli_flip(0)?.to_string(), "+YY__");
+    /// sim.do_operation(circuit.get(1).unwrap())?;
+    /// assert_eq!(sim.peek_pauli_flip(0)?.to_string(), "+YX__");
+    /// # Ok::<(), StimError>(())
+    /// ```
+    pub fn do_operation<T: FlipSimOperation>(&mut self, operation: T) -> Result<(), StimError> {
+        operation.apply_to_flip_simulator(self)
+    }
+
     /// Applies a [`Circuit`] to the simulator's state.
     ///
     /// Mirrors `stim.FlipSimulator.do` for circuits.
@@ -327,6 +415,11 @@ impl FlipSimulator {
             repetitions,
         )?;
         Ok(())
+    }
+
+    /// Applies a [`CircuitRepeatBlock`] to the simulator's state.
+    pub fn do_repeat_block(&mut self, block: &CircuitRepeatBlock) -> Result<(), StimError> {
+        self.do_circuit_repeated(block.body(), block.repeat_count())
     }
 
     /// Applies a single [`CircuitInstruction`] to the simulator's state.

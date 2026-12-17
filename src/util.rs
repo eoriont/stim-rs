@@ -1,4 +1,64 @@
 use crate::StimError;
+use std::fmt;
+use std::str::FromStr;
+
+/// Bit-ordering convention for multi-qubit state vectors and unitary matrices.
+///
+/// Mirrors Stim's `"little"` and `"big"` `endian` string arguments. Implements [`AsRef<str>`],
+/// so methods accepting `endian: impl AsRef<str>` accept both `Endian::Little` / `Endian::Big`
+/// and `"little"` / `"big"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Endian {
+    /// Qubit `0` is the least-significant bit of computational basis indices (`"little"`).
+    Little,
+    /// Qubit `0` is the most-significant bit of computational basis indices (`"big"`).
+    Big,
+}
+
+impl Endian {
+    /// Returns Stim's canonical endianness string (`"little"` or `"big"`).
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Little => "little",
+            Self::Big => "big",
+        }
+    }
+
+    /// Returns `true` for [`Endian::Little`] and `false` for [`Endian::Big`].
+    pub const fn is_little(self) -> bool {
+        matches!(self, Self::Little)
+    }
+}
+
+impl AsRef<str> for Endian {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl fmt::Display for Endian {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl FromStr for Endian {
+    type Err = StimError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "little" => Ok(Self::Little),
+            "big" => Ok(Self::Big),
+            _ => Err(StimError::InvalidArgument(
+                "endian not in ['little', 'big']".into(),
+            )),
+        }
+    }
+}
+
+pub(crate) fn parse_endian(endian: &str) -> Result<bool, StimError> {
+    endian.parse::<Endian>().map(Endian::is_little)
+}
 
 pub(crate) fn to_u64(value: usize) -> Result<u64, StimError> {
     u64::try_from(value).map_err(|_| StimError::Conversion("value exceeds 64-bit range".into()))
@@ -19,7 +79,7 @@ pub(crate) fn matrix_from_flat(flat: Vec<u8>, rows: usize, cols: usize) -> Vec<V
     (0..rows)
         .map(|_| {
             (0..cols)
-                .map(|_| (iter.next().unwrap_or_default() != 0))
+                .map(|_| iter.next().unwrap_or_default() != 0)
                 .collect()
         })
         .collect()

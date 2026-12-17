@@ -1257,3 +1257,54 @@ fn test_bounds_and_safety_checks() -> Result<(), StimError> {
     assert_eq!(empty.num_qubits(), 0);
     Ok(())
 }
+
+#[test]
+fn test_do_operation_repeat_block_and_circuit_item() -> Result<(), StimError> {
+    let c = Circuit::from_text(
+        "X 0
+         REPEAT 3 {
+             M 0
+             X 0
+         }
+         REPEAT 2 {
+             H 0
+         }",
+    )?;
+
+    // Passing CircuitItem by value and by reference (matches official Python stim output).
+    let mut s = TableauSimulator::new(None);
+    let item0 = c.get(0).unwrap();
+    let item1 = c.get(1).unwrap();
+    let item2 = c.get(2).unwrap();
+    s.do_operation(&item0)?;
+    s.do_operation(item1)?;
+    assert_eq!(s.current_measurement_record(), vec![true, false, true]);
+    assert_eq!(s.peek_bloch(0), ps("+Z"));
+    s.do_operation(&item2)?;
+    assert_eq!(s.peek_bloch(0), ps("+Z"));
+
+    // Passing CircuitRepeatBlock by reference and by value.
+    let mut s2 = TableauSimulator::new(None);
+    let block = CircuitRepeatBlock::new(3, Circuit::from_text("X 0\nM 0")?, "")?;
+    s2.do_operation(&block)?;
+    assert_eq!(s2.current_measurement_record(), vec![true, false, true]);
+    s2.do_operation(block)?;
+    assert_eq!(
+        s2.current_measurement_record(),
+        vec![true, false, true, false, true, false]
+    );
+
+    // Iterating items of a circuit into do_operation matches do_circuit.
+    let mut s3 = TableauSimulator::new(Some(7));
+    let mut s4 = TableauSimulator::new(Some(7));
+    for item in c.iter() {
+        s3.do_operation(item)?;
+    }
+    s4.do_circuit(&c)?;
+    assert_eq!(
+        s3.current_measurement_record(),
+        s4.current_measurement_record()
+    );
+    assert_eq!(s3.current_inverse_tableau(), s4.current_inverse_tableau());
+    Ok(())
+}

@@ -1,6 +1,6 @@
 use stim_rs::{
-    BitTable, Circuit, FlipSimulator, FlipSimulatorExportOptions, FlipSimulatorOptions,
-    PauliString, StimError, SurfaceCodeConfig,
+    BitTable, Circuit, CircuitInstruction, CircuitRepeatBlock, FlipSimulator,
+    FlipSimulatorExportOptions, FlipSimulatorOptions, PauliString, StimError, SurfaceCodeConfig,
 };
 
 fn count_pauli_chars(flips: &[PauliString], qubit: usize) -> [usize; 4] {
@@ -889,5 +889,51 @@ fn seeded_exact_parity_with_python_stim() -> Result<(), StimError> {
         &[152, 64, 8, 2]
     );
     assert_eq!(sc2.peek_pauli_flip(0)?.to_string(), "+ZZ");
+    Ok(())
+}
+
+#[test]
+fn do_operation_circuit_instruction_repeat_block_and_item() -> Result<(), StimError> {
+    // Matches official Python stim.FlipSimulator.do docstring & execution.
+    let mut sim = FlipSimulator::new(
+        1,
+        FlipSimulatorOptions {
+            disable_stabilizer_randomization: true,
+            ..Default::default()
+        },
+    )?;
+    let circuit = Circuit::from_text(
+        "X_ERROR(1) 0 1 3
+         REPEAT 5 {
+             H 0
+             C_XYZ 1
+         }",
+    )?;
+    sim.do_operation(&circuit)?;
+    assert_eq!(sim.peek_pauli_flip(0)?.to_string(), "+ZZ_X");
+
+    let item0 = circuit.get(0).unwrap();
+    let item1 = circuit.get(1).unwrap();
+    sim.do_operation(&item0)?;
+    assert_eq!(sim.peek_pauli_flip(0)?.to_string(), "+YY__");
+    sim.do_operation(item1)?;
+    assert_eq!(sim.peek_pauli_flip(0)?.to_string(), "+YX__");
+
+    // Passing CircuitInstruction and CircuitRepeatBlock directly (ref and owned).
+    let mut sim2 = FlipSimulator::new(
+        1,
+        FlipSimulatorOptions {
+            disable_stabilizer_randomization: true,
+            ..Default::default()
+        },
+    )?;
+    let inst = CircuitInstruction::from_text("X_ERROR(1) 0 1 3")?;
+    let block = CircuitRepeatBlock::new(5, Circuit::from_text("H 0\nC_XYZ 1")?, "")?;
+    sim2.do_operation(&inst)?;
+    sim2.do_operation(&block)?;
+    assert_eq!(sim2.peek_pauli_flip(0)?.to_string(), "+ZZ_X");
+    sim2.do_operation(inst)?;
+    sim2.do_operation(block)?;
+    assert_eq!(sim2.peek_pauli_flip(0)?.to_string(), "+YX__");
     Ok(())
 }

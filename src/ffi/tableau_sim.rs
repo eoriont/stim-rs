@@ -75,6 +75,11 @@ mod bridge {
             sim: Pin<&mut TableauSimulatorHandle>,
             circuit: &CircuitHandle,
         ) -> Result<()>;
+        fn tableau_sim_do_circuit_repeated(
+            sim: Pin<&mut TableauSimulatorHandle>,
+            circuit: &CircuitHandle,
+            repetitions: u64,
+        ) -> Result<()>;
         fn tableau_sim_do_pauli_string(
             sim: Pin<&mut TableauSimulatorHandle>,
             pauli_string: &PauliStringHandle,

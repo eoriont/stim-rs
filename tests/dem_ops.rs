@@ -1098,12 +1098,12 @@ fn dem_sampler_sample_write_and_replay_files() -> Result<(), StimError> {
     sampler.sample_write(
         1,
         DemSampleWriteOptions {
-            det_out_file: Some(&dets_path),
-            det_out_format: "01",
-            obs_out_file: Some(&obs_path),
-            obs_out_format: "01",
-            err_out_file: Some(&err_hits_path),
-            err_out_format: "hits",
+            det_out_file: Some(dets_path.clone()),
+            det_out_format: SampleFormat::Format01,
+            obs_out_file: Some(obs_path.clone()),
+            obs_out_format: SampleFormat::Format01,
+            err_out_file: Some(err_hits_path.clone()),
+            err_out_format: SampleFormat::Hits,
             ..Default::default()
         },
     )?;
@@ -1125,14 +1125,14 @@ fn dem_sampler_sample_write_and_replay_files() -> Result<(), StimError> {
     replay_sampler.sample_write(
         1,
         DemSampleWriteOptions {
-            det_out_file: Some(&dets_path),
-            det_out_format: "01",
-            obs_out_file: Some(&obs_path),
-            obs_out_format: "01",
-            err_out_file: Some(&err2_path),
-            err_out_format: "01",
-            replay_err_in_file: Some(&err_hits_path),
-            replay_err_in_format: "hits",
+            det_out_file: Some(dets_path.clone()),
+            det_out_format: SampleFormat::Format01,
+            obs_out_file: Some(obs_path.clone()),
+            obs_out_format: SampleFormat::Format01,
+            err_out_file: Some(err2_path.clone()),
+            err_out_format: SampleFormat::Format01,
+            replay_err_in_file: Some(err_hits_path.clone()),
+            replay_err_in_format: SampleFormat::Hits,
         },
     )?;
     assert_eq!(fs::read_to_string(&dets_path).unwrap(), "011\n");
@@ -1147,12 +1147,12 @@ fn dem_sampler_sample_write_and_replay_files() -> Result<(), StimError> {
     sampler.sample_write(
         2,
         DemSampleWriteOptions {
-            det_out_file: Some(&dets_fmt_path),
-            det_out_format: "dets",
-            obs_out_file: Some(&obs_b8_path),
-            obs_out_format: "b8",
-            err_out_file: Some(&err_hits2_path),
-            err_out_format: "hits",
+            det_out_file: Some(dets_fmt_path.clone()),
+            det_out_format: SampleFormat::Dets,
+            obs_out_file: Some(obs_b8_path.clone()),
+            obs_out_format: SampleFormat::B8,
+            err_out_file: Some(err_hits2_path.clone()),
+            err_out_format: SampleFormat::Hits,
             ..Default::default()
         },
     )?;
@@ -1163,12 +1163,13 @@ fn dem_sampler_sample_write_and_replay_files() -> Result<(), StimError> {
     assert_eq!(fs::read(&obs_b8_path).unwrap(), vec![1u8, 1u8]);
     assert_eq!(fs::read_to_string(&err_hits2_path).unwrap(), "3\n3\n");
 
-    // Error cases: bad format, empty path, missing replay file, short replay file
+    // Error cases: bad format parse, empty path, missing replay file, short replay file
+    assert!("not_a_format".parse::<SampleFormat>().is_err());
     assert!(sampler
         .sample_write(
             1,
             DemSampleWriteOptions {
-                det_out_format: "not_a_format",
+                det_out_file: Some(PathBuf::from("")),
                 ..Default::default()
             }
         )
@@ -1177,16 +1178,7 @@ fn dem_sampler_sample_write_and_replay_files() -> Result<(), StimError> {
         .sample_write(
             1,
             DemSampleWriteOptions {
-                det_out_file: Some(Path::new("")),
-                ..Default::default()
-            }
-        )
-        .is_err());
-    assert!(sampler
-        .sample_write(
-            1,
-            DemSampleWriteOptions {
-                replay_err_in_file: Some(&dir.path().join("missing.01")),
+                replay_err_in_file: Some(dir.path().join("missing.01")),
                 ..Default::default()
             }
         )
@@ -1196,8 +1188,8 @@ fn dem_sampler_sample_write_and_replay_files() -> Result<(), StimError> {
         .sample_write(
             5,
             DemSampleWriteOptions {
-                replay_err_in_file: Some(&err_hits_path),
-                replay_err_in_format: "hits",
+                replay_err_in_file: Some(err_hits_path),
+                replay_err_in_format: SampleFormat::Hits,
                 ..Default::default()
             }
         )

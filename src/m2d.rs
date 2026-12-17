@@ -1,42 +1,28 @@
 use crate::circuit::Circuit;
 use crate::ffi;
-use crate::shot_data::path_to_str;
+use crate::shot_data::{path_to_str, SampleFormat};
 use crate::{BitTable, StimError};
 use cxx::UniquePtr;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
 /// Options for [`CompiledMeasurementsToDetectionEventsConverter::convert_file`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ConvertFileOptions {
-    /// Format of the input measurements file. Defaults to `"01"`.
-    pub measurements_format: String,
+    /// Format of the input measurements file. Defaults to [`SampleFormat::Format01`].
+    pub measurements_format: SampleFormat,
     /// Optional path to a file containing `sweep[k]` control bits per shot.
     pub sweep_bits_filepath: Option<PathBuf>,
-    /// Format of `sweep_bits_filepath`. Defaults to `"01"`.
-    pub sweep_bits_format: String,
-    /// Format of the output detection events file. Defaults to `"01"`.
-    pub detection_events_format: String,
+    /// Format of `sweep_bits_filepath`. Defaults to [`SampleFormat::Format01`].
+    pub sweep_bits_format: SampleFormat,
+    /// Format of the output detection events file. Defaults to [`SampleFormat::Format01`].
+    pub detection_events_format: SampleFormat,
     /// When true, observable flips are appended after detection events in the detection events file.
     pub append_observables: bool,
     /// Optional path to write observable flips separately.
     pub obs_out_filepath: Option<PathBuf>,
-    /// Format of `obs_out_filepath`. Defaults to `"01"`.
-    pub obs_out_format: String,
-}
-
-impl Default for ConvertFileOptions {
-    fn default() -> Self {
-        Self {
-            measurements_format: "01".to_owned(),
-            sweep_bits_filepath: None,
-            sweep_bits_format: "01".to_owned(),
-            detection_events_format: "01".to_owned(),
-            append_observables: false,
-            obs_out_filepath: None,
-            obs_out_format: "01".to_owned(),
-        }
-    }
+    /// Format of `obs_out_filepath`. Defaults to [`SampleFormat::Format01`].
+    pub obs_out_format: SampleFormat,
 }
 
 /// Converts raw measurement data from an analyzed stabilizer circuit into detection events
@@ -292,16 +278,16 @@ impl CompiledMeasurementsToDetectionEventsConverter {
         ffi::sampling::sampling_m2d_convert_file(
             self.as_ref(),
             meas_path,
-            &options.measurements_format,
+            options.measurements_format.as_str(),
             has_sweep,
             sweep_path,
-            &options.sweep_bits_format,
+            options.sweep_bits_format.as_str(),
             det_path,
-            &options.detection_events_format,
+            options.detection_events_format.as_str(),
             options.append_observables,
             has_obs,
             obs_path,
-            &options.obs_out_format,
+            options.obs_out_format.as_str(),
         )?;
         Ok(())
     }

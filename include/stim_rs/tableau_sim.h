@@ -58,6 +58,8 @@ void tableau_sim_set_state_from_stabilizers(
     bool allow_underconstrained);
 
 void tableau_sim_do_circuit(TableauSimulatorHandle &sim, const CircuitHandle &circuit);
+void tableau_sim_do_circuit_repeated(
+    TableauSimulatorHandle &sim, const CircuitHandle &circuit, uint64_t repetitions);
 void tableau_sim_do_pauli_string(TableauSimulatorHandle &sim, const PauliStringHandle &pauli_string);
 void tableau_sim_do_instruction(TableauSimulatorHandle &sim, const RawInstruction &instruction);
 void tableau_sim_do_tableau(

@@ -390,7 +390,7 @@ fn detector_sampler_sample_write_and_obs_file() -> Result<(), StimError> {
         5,
         &path,
         DetectorSampleWriteOptions {
-            format: "b8".into(),
+            format: SampleFormat::B8,
             ..Default::default()
         },
     )?;
@@ -400,7 +400,7 @@ fn detector_sampler_sample_write_and_obs_file() -> Result<(), StimError> {
         5,
         &path,
         DetectorSampleWriteOptions {
-            format: "01".into(),
+            format: SampleFormat::Format01,
             prepend_observables: true,
             ..Default::default()
         },
@@ -411,7 +411,7 @@ fn detector_sampler_sample_write_and_obs_file() -> Result<(), StimError> {
         5,
         &path,
         DetectorSampleWriteOptions {
-            format: "01".into(),
+            format: SampleFormat::Format01,
             append_observables: true,
             ..Default::default()
         },
@@ -439,9 +439,9 @@ fn detector_sampler_sample_write_and_obs_file() -> Result<(), StimError> {
         100,
         &det_path,
         DetectorSampleWriteOptions {
-            format: SampleFormat::Dets.into(),
+            format: SampleFormat::Dets,
             obs_out_filepath: Some(obs_path.clone()),
-            obs_out_format: SampleFormat::Hits.into(),
+            obs_out_format: SampleFormat::Hits,
             ..Default::default()
         },
     )?;
@@ -458,7 +458,7 @@ fn detector_sampler_sample_write_and_obs_file() -> Result<(), StimError> {
             10,
             &det_path,
             DetectorSampleWriteOptions {
-                format: "01".into(),
+                format: SampleFormat::Format01,
                 obs_out_filepath: Some(obs_path),
                 append_observables: true,
                 ..Default::default()
@@ -785,7 +785,7 @@ fn seeded_sampling_matches_official_python_stim() -> Result<(), StimError> {
         70,
         &d_api_path,
         DetectorSampleWriteOptions {
-            format: "b8".into(),
+            format: SampleFormat::B8,
             ..Default::default()
         },
     )?;
@@ -1008,10 +1008,10 @@ fn m2d_convert_file() -> Result<(), StimError> {
         &mb8,
         &ddets,
         ConvertFileOptions {
-            measurements_format: "b8".into(),
+            measurements_format: SampleFormat::B8,
             sweep_bits_filepath: Some(sweep_hits.clone()),
-            sweep_bits_format: "hits".into(),
-            detection_events_format: "dets".into(),
+            sweep_bits_format: SampleFormat::Hits,
+            detection_events_format: SampleFormat::Dets,
             append_observables: true,
             ..Default::default()
         },
@@ -1025,13 +1025,13 @@ fn m2d_convert_file() -> Result<(), StimError> {
         &mb8,
         &ddets,
         ConvertFileOptions {
-            measurements_format: "b8".into(),
+            measurements_format: SampleFormat::B8,
             sweep_bits_filepath: Some(sweep_hits),
-            sweep_bits_format: "hits".into(),
-            detection_events_format: "dets".into(),
+            sweep_bits_format: SampleFormat::Hits,
+            detection_events_format: SampleFormat::Dets,
             append_observables: false,
             obs_out_filepath: Some(obs_hits.clone()),
-            obs_out_format: "hits".into(),
+            obs_out_format: SampleFormat::Hits,
         },
     )?;
     assert_eq!(

@@ -51,10 +51,6 @@ mod ffi {
         fn circuit_count_observables(circuit: &CircuitHandle) -> u64;
         fn circuit_to_string(circuit: &CircuitHandle) -> String;
         fn circuit_reference_sample(circuit: &CircuitHandle, bit_packed: bool) -> Result<Vec<u8>>;
-        fn circuit_reference_signs(
-            circuit: &CircuitHandle,
-            bit_packed: bool,
-        ) -> Result<ReferenceSignsRaw>;
         fn circuit_surface_code(
             rounds: u64,
             distance: u32,
@@ -98,34 +94,7 @@ mod ffi {
         fn detector_error_model_clone(
             model: &DetectorErrorModelHandle,
         ) -> UniquePtr<DetectorErrorModelHandle>;
-        fn detector_error_model_add(
-            lhs: &DetectorErrorModelHandle,
-            rhs: &DetectorErrorModelHandle,
-        ) -> UniquePtr<DetectorErrorModelHandle>;
-        fn detector_error_model_mul(
-            model: &DetectorErrorModelHandle,
-            reps: u64,
-        ) -> UniquePtr<DetectorErrorModelHandle>;
-        fn detector_error_model_without_tags(
-            model: &DetectorErrorModelHandle,
-        ) -> UniquePtr<DetectorErrorModelHandle>;
-        fn detector_error_model_flattened(
-            model: &DetectorErrorModelHandle,
-        ) -> UniquePtr<DetectorErrorModelHandle>;
-        fn detector_error_model_rounded(
-            model: &DetectorErrorModelHandle,
-            digits: u8,
-        ) -> UniquePtr<DetectorErrorModelHandle>;
-        fn detector_error_model_num_detectors(model: &DetectorErrorModelHandle) -> u64;
-        fn detector_error_model_num_observables(model: &DetectorErrorModelHandle) -> u64;
-        fn detector_error_model_total_detector_shift(model: &DetectorErrorModelHandle) -> u64;
         fn detector_error_model_str(model: &DetectorErrorModelHandle) -> String;
-        fn detector_error_model_instructions(
-            model: &DetectorErrorModelHandle,
-        ) -> DetectorErrorModelInfo;
-        fn detector_error_model_flattened_instructions(
-            model: &DetectorErrorModelHandle,
-        ) -> DetectorErrorModelInfo;
         fn detector_error_model_eq(
             lhs: &DetectorErrorModelHandle,
             rhs: &DetectorErrorModelHandle,
@@ -168,23 +137,6 @@ mod ffi {
             model: Pin<&mut DetectorErrorModelHandle>,
             text: &str,
         ) -> Result<()>;
-        fn detector_error_model_append_from_file(
-            model: Pin<&mut DetectorErrorModelHandle>,
-            path: &str,
-        ) -> Result<()>;
-        fn dem_target_relative_detector(id: u64) -> DemTargetOwned;
-        fn dem_target_observable(id: u64) -> DemTargetOwned;
-        fn dem_target_separator() -> DemTargetOwned;
-        fn dem_target_shift(target: &DemTargetOwned, offset: i64) -> DemTargetOwned;
-        fn detector_error_model_get_detector_coordinates(
-            model: &DetectorErrorModelHandle,
-            included: Vec<u64>,
-        ) -> Vec<DemDetectorCoordinates>;
-        fn detector_error_model_final_detector_and_coord_shift(
-            model: &DetectorErrorModelHandle,
-        ) -> DetectorFinalShift;
-        fn detector_error_model_layout_str(model: &DetectorErrorModelHandle) -> String;
-        fn detector_error_model_hint_str(model: &DetectorErrorModelHandle) -> String;
     }
 
     /// A circuit instruction crossing the FFI boundary. `targets` holds raw `stim::GateTarget::data`.
@@ -194,12 +146,6 @@ mod ffi {
         targets: Vec<u32>,
         args: Vec<f64>,
         tag: String,
-    }
-
-    #[derive(Debug)]
-    struct ReferenceSignsRaw {
-        detectors: Vec<u8>,
-        observables: Vec<u8>,
     }
 
     #[derive(Debug)]
@@ -234,37 +180,6 @@ mod ffi {
     struct DemTargetOwned {
         kind: DemTargetKind,
         value: u64,
-    }
-
-    enum DemInstructionKind {
-        ERROR = 0,
-        SHIFT_DETECTORS = 1,
-        DETECTOR = 2,
-        LOGICAL_OBSERVABLE = 3,
-        REPEAT_BLOCK = 4,
-    }
-
-    struct DemInstructionOwned {
-        kind: DemInstructionKind,
-        args: Vec<f64>,
-        targets: Vec<DemTargetOwned>,
-        tag: Vec<u8>,
-        repeat_count: u64,
-        body: Vec<DemInstructionOwned>,
-    }
-
-    struct DetectorErrorModelInfo {
-        instructions: Vec<DemInstructionOwned>,
-    }
-
-    struct DemDetectorCoordinates {
-        detector: u64,
-        coords: Vec<f64>,
-    }
-
-    struct DetectorFinalShift {
-        detector_shift: u64,
-        coord_shift: Vec<f64>,
     }
 }
 

@@ -757,7 +757,8 @@ fn test_state_vector_both_endians() -> Result<(), StimError> {
 fn test_to_and_from_circuit() -> Result<(), StimError> {
     // Example from stim.pyi for from_circuit.
     let c = Circuit::from_text("H 0\nCNOT 0 1")?;
-    let t = Tableau::from_circuit(&c, TableauFromCircuitOptions::default())?;
+    let t = Tableau::from_circuit(&c, ToTableauOptions::default())?;
+    assert_eq!(t, c.to_tableau(ToTableauOptions::default())?);
     assert_eq!(
         t,
         Tableau::from_conjugated_generators(&[ps("+Z_"), ps("+_X")], &[ps("+XX"), ps("+ZZ")])?
@@ -765,11 +766,11 @@ fn test_to_and_from_circuit() -> Result<(), StimError> {
 
     // Error flags for noise / measurement / reset.
     let c_noise = Circuit::from_text("H 0\nX_ERROR(0.1) 0")?;
-    assert!(Tableau::from_circuit(&c_noise, TableauFromCircuitOptions::default()).is_err());
+    assert!(Tableau::from_circuit(&c_noise, ToTableauOptions::default()).is_err());
     assert_eq!(
         Tableau::from_circuit(
             &c_noise,
-            TableauFromCircuitOptions {
+            ToTableauOptions {
                 ignore_noise: true,
                 ..Default::default()
             }
@@ -778,11 +779,11 @@ fn test_to_and_from_circuit() -> Result<(), StimError> {
     );
 
     let c_meas = Circuit::from_text("H 0\nM 0")?;
-    assert!(Tableau::from_circuit(&c_meas, TableauFromCircuitOptions::default()).is_err());
+    assert!(Tableau::from_circuit(&c_meas, ToTableauOptions::default()).is_err());
     assert_eq!(
         Tableau::from_circuit(
             &c_meas,
-            TableauFromCircuitOptions {
+            ToTableauOptions {
                 ignore_measurement: true,
                 ..Default::default()
             }
@@ -791,11 +792,11 @@ fn test_to_and_from_circuit() -> Result<(), StimError> {
     );
 
     let c_reset = Circuit::from_text("H 0\nR 0")?;
-    assert!(Tableau::from_circuit(&c_reset, TableauFromCircuitOptions::default()).is_err());
+    assert!(Tableau::from_circuit(&c_reset, ToTableauOptions::default()).is_err());
     assert_eq!(
         Tableau::from_circuit(
             &c_reset,
-            TableauFromCircuitOptions {
+            ToTableauOptions {
                 ignore_reset: true,
                 ..Default::default()
             }
@@ -811,7 +812,7 @@ fn test_to_and_from_circuit() -> Result<(), StimError> {
 
     let c_elim = t4.to_circuit("elimination")?;
     assert_eq!(
-        Tableau::from_circuit(&c_elim, TableauFromCircuitOptions::default())?,
+        Tableau::from_circuit(&c_elim, ToTableauOptions::default())?,
         t4
     );
 
@@ -845,16 +846,48 @@ fn test_to_and_from_circuit() -> Result<(), StimError> {
     let rand_t = Tableau::random(10, Some(77))?;
     let c_rand = rand_t.to_circuit("elimination")?;
     assert_eq!(
-        Tableau::from_circuit(&c_rand, TableauFromCircuitOptions::default())?,
+        Tableau::from_circuit(&c_rand, ToTableauOptions::default())?,
         rand_t
     );
 
     let c_gs = rand_t.to_circuit("graph_state")?;
     let c_gs_h = Circuit::from_text(&c_gs.to_stim_string().replace("RX", "H"))?;
     assert_eq!(
-        Tableau::from_circuit(&c_gs_h, TableauFromCircuitOptions::default())?.to_stabilizers(true),
+        Tableau::from_circuit(&c_gs_h, ToTableauOptions::default())?.to_stabilizers(true),
         rand_t.to_stabilizers(true)
     );
+
+    // Endian enum works uniformly across PauliString, Tableau, and TableauSimulator.
+    assert_eq!("little".parse::<Endian>()?, Endian::Little);
+    assert_eq!("big".parse::<Endian>()?, Endian::Big);
+    assert!("middle".parse::<Endian>().is_err());
+    let u_lit = t.to_unitary_matrix(Endian::Little)?;
+    let u_big = t.to_unitary_matrix(Endian::Big)?;
+    assert_eq!(u_lit, t.to_unitary_matrix("little")?);
+    assert_eq!(u_big, t.to_unitary_matrix("big")?);
+    assert_eq!(Tableau::from_unitary_matrix(&u_lit, Endian::Little)?, t);
+    assert_eq!(
+        t.to_state_vector(Endian::Little)?,
+        t.to_state_vector("little")?
+    );
+    let p_xz = ps("XZ");
+    assert_eq!(
+        PauliString::from_unitary_matrix(
+            &p_xz.to_unitary_matrix(Endian::Big)?,
+            Endian::Big,
+            false
+        )?,
+        p_xz
+    );
+    let mut sim = TableauSimulator::new(None);
+    sim.x(&[1])?;
+    assert_eq!(
+        sim.state_vector(Endian::Little)?,
+        sim.state_vector("little")?
+    );
+    let sv_big = sim.state_vector(Endian::Big)?;
+    sim.set_state_from_state_vector(&sv_big, Endian::Big)?;
+    assert_eq!(sim.state_vector(Endian::Big)?, sv_big);
     Ok(())
 }
 
