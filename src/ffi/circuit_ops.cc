@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -331,9 +332,62 @@ rust::Vec<CircuitOpsCoordEntry> circuit_ops_get_detector_coordinates(
     return out;
 }
 
+namespace {
+// Same semantics as upstream `get_final_qubit_coords_helper` (stim/circuit/circuit.cc), except that
+// upstream indexes `gain_per_iteration[k]` for every k < qc.size(), which reads out of bounds when a
+// QUBIT_COORDS inside a REPEAT block gives a qubit more coordinates than the accumulated shift vector
+// has entries (undefined behavior; python stim usually reads 0 there). Missing gains are treated as 0.
+void final_qubit_coords_helper(
+    const stim::Circuit &circuit,
+    uint64_t repetitions,
+    std::vector<double> &out_coord_shift,
+    std::map<uint64_t, std::vector<double>> &out_qubit_coords) {
+    auto initial_shift = out_coord_shift;
+    std::map<uint64_t, std::vector<double>> new_qubit_coords;
+    for (const auto &op : circuit.operations) {
+        if (op.gate_type == stim::GateType::REPEAT) {
+            const auto &block = circuit.blocks[op.targets[0].data];
+            final_qubit_coords_helper(block, op.repeat_block_rep_count(), out_coord_shift, new_qubit_coords);
+        } else if (op.gate_type == stim::GateType::SHIFT_COORDS) {
+            stim::vec_pad_add_mul(out_coord_shift, op.args);
+        } else if (op.gate_type == stim::GateType::QUBIT_COORDS) {
+            while (out_coord_shift.size() < op.args.size()) {
+                out_coord_shift.push_back(0);
+            }
+            for (const auto &t : op.targets) {
+                if (t.is_qubit_target()) {
+                    auto &vec = new_qubit_coords[t.qubit_value()];
+                    for (size_t k = 0; k < op.args.size(); k++) {
+                        vec.push_back(op.args[k] + out_coord_shift[k]);
+                    }
+                }
+            }
+        }
+    }
+    if (repetitions > 1 && out_coord_shift != initial_shift) {
+        auto gain_per_iteration = out_coord_shift;
+        for (size_t k = 0; k < initial_shift.size(); k++) {
+            gain_per_iteration[k] -= initial_shift[k];
+        }
+        for (auto &kv : new_qubit_coords) {
+            auto &qc = kv.second;
+            for (size_t k = 0; k < qc.size() && k < gain_per_iteration.size(); k++) {
+                qc[k] += gain_per_iteration[k] * (repetitions - 1);
+            }
+        }
+        stim::vec_pad_add_mul(out_coord_shift, gain_per_iteration, repetitions - 1);
+    }
+    for (const auto &kv : new_qubit_coords) {
+        out_qubit_coords[kv.first] = kv.second;
+    }
+}
+}  // namespace
+
 rust::Vec<CircuitOpsCoordEntry> circuit_ops_get_final_qubit_coordinates(
     const CircuitHandle &circuit) {
-    auto coords = circuit.circuit.get_final_qubit_coords();
+    std::vector<double> coord_shift;
+    std::map<uint64_t, std::vector<double>> coords;
+    final_qubit_coords_helper(circuit.circuit, 1, coord_shift, coords);
     rust::Vec<CircuitOpsCoordEntry> out;
     out.reserve(coords.size());
     for (const auto &entry : coords) {

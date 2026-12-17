@@ -489,12 +489,12 @@ impl PauliString {
         let mut max_index: Option<usize> = None;
 
         for (pauli, indices) in groups {
-            if pauli > 3 {
-                return Err(StimError::InvalidArgument(format!(
-                    "Don't know how to convert {pauli} into a pauli. Expected 0, 1, 2, or 3."
-                )));
-            }
             for idx in indices {
+                if pauli > 3 {
+                    return Err(StimError::InvalidArgument(format!(
+                        "Don't know how to convert {pauli} into a pauli. Expected 0, 1, 2, or 3."
+                    )));
+                }
                 max_index = Some(max_index.map_or(idx, |m| m.max(idx)));
                 if pauli == 0 {
                     if !used_non_identity.contains_key(&idx) {

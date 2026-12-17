@@ -117,9 +117,7 @@ std::string render_dem_diagram(const stim::DetectorErrorModel &dem, std::string_
         std::stringstream out;
         stim_draw_internal::dem_match_graph_to_svg_diagram_write_to(dem, out);
         return out.str();
-    } else if (
-        type == "matchgraph-svg-html" || type == "match-graph-svg-html" || type == "matchgraph-html" ||
-        type == "match-graph-html") {
+    } else if (type == "matchgraph-svg-html" || type == "match-graph-svg-html") {
         std::stringstream out;
         stim_draw_internal::dem_match_graph_to_svg_diagram_write_to(dem, out);
         return wrap_svg_as_html_iframe(out.str());
@@ -281,6 +279,26 @@ std::unique_ptr<CircuitHandle> circuit_convert_time_reversed_for_flows(
     return std::make_unique<CircuitHandle>(std::move(inv_circuit));
 }
 
+// Upstream `DiagramTimelineSvgDrawer::make_diagram_write_to` computes the number of tick slices to
+// draw and, when that number is 0 and no explicit row count was given, divides by zero (SIGFPE; the
+// python package crashes the interpreter on the same inputs, e.g. "H 0\nTICK\nH 0" with tick=2).
+// This mirrors its slice-count arithmetic (including the unsigned wraparound) and raises instead.
+static void check_slice_diagram_ticks(const stim::Circuit &circuit, uint64_t tick_min, uint64_t num_ticks, size_t num_rows) {
+    if (num_rows != 0) {
+        return;
+    }
+    uint64_t circuit_num_ticks = circuit.count_ticks();
+    uint64_t n = std::min(num_ticks, circuit_num_ticks - tick_min + 1);
+    if (!circuit.operations.empty() && circuit.operations.back().gate_type == stim::GateType::TICK) {
+        n = std::min(n, circuit_num_ticks - tick_min);
+    }
+    if (n == 0) {
+        throw std::invalid_argument(
+            "The requested tick range contains no tick slices to draw (tick_start=" + std::to_string(tick_min) +
+            ", circuit has " + std::to_string(circuit_num_ticks) + " ticks).");
+    }
+}
+
 rust::String circuit_convert_circuit_diagram(
     const CircuitHandle &circuit,
     rust::Str diagram_type,
@@ -327,6 +345,7 @@ rust::String circuit_convert_circuit_diagram(
         type == "time-slice-svg" || type == "timeslice-svg" || type == "timeslice-html" ||
         type == "timeslice-svg-html" || type == "time-slice-html" || type == "time-slice-svg-html" ||
         type == "timeslice" || type == "time-slice") {
+        check_slice_diagram_ticks(circuit.circuit, tick_min, num_ticks, num_rows);
         std::stringstream out;
         stim_draw_internal::DiagramTimelineSvgDrawer::make_diagram_write_to(
             circuit.circuit,
@@ -353,6 +372,7 @@ rust::String circuit_convert_circuit_diagram(
     } else if (
         type == "detslice-with-ops" || type == "detslice-with-ops-svg" || type == "detslice-with-ops-html" ||
         type == "detslice-with-ops-svg-html" || type == "time+detector-slice-svg") {
+        check_slice_diagram_ticks(circuit.circuit, tick_min, num_ticks, num_rows);
         std::stringstream out;
         stim_draw_internal::DiagramTimelineSvgDrawer::make_diagram_write_to(
             circuit.circuit,
@@ -393,9 +413,8 @@ rust::String circuit_convert_circuit_diagram(
         return rust::String(out.str());
     } else if (
         type == "match-graph-svg" || type == "matchgraph-svg" || type == "matchgraph-svg-html" ||
-        type == "matchgraph-html" || type == "match-graph-svg-html" || type == "match-graph-html" ||
-        type == "match-graph-3d" || type == "matchgraph-3d" || type == "match-graph-3d-html" ||
-        type == "matchgraph-3d-html") {
+        type == "match-graph-svg-html" || type == "match-graph-3d" || type == "matchgraph-3d" ||
+        type == "match-graph-3d-html" || type == "matchgraph-3d-html") {
         stim::DetectorErrorModel dem;
         try {
             dem = stim::ErrorAnalyzer::circuit_to_detector_error_model(circuit.circuit, true, true, false, 1, false, false);

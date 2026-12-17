@@ -752,10 +752,6 @@ void dem_ops_sampler_sample_into_packed(
         }
     }
 
-    if (shots == 0) {
-        return;
-    }
-
     s.set_min_stripes(shots);
     if (has_replay) {
         s.err_buffer.clear();
