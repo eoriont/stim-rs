@@ -102,6 +102,10 @@ This section compares `stim_rs::FlipSimulator` against official Python `stim.Fli
 (same upstream Stim revision `ffe0d04`, version `1.17.dev1793079540`) across three workloads on the
 same compute node.
 
+These are not like-for-like library comparisons. The Rust side uses 256-bit SIMD and the wheel 128-bit, and the
+Rust API works on bit-packed data where the Python one takes or returns unpacked `bool` arrays, most of
+all in `broadcast_pauli_errors`. The timings also predate the size checks added later.
+
 ### Environment
 
 - **Host / CPU**: AMD EPYC 9654 96-Core Processor (x86_64, AVX2/AVX-512 capable)
