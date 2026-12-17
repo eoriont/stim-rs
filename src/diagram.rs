@@ -121,10 +121,7 @@ impl FromStr for DiagramType {
                 Ok(DiagramType::DetsliceWithOpsSvgHtml)
             }
             "matchgraph-svg" | "match-graph-svg" => Ok(DiagramType::MatchgraphSvg),
-            "matchgraph-svg-html"
-            | "match-graph-svg-html"
-            | "matchgraph-html"
-            | "match-graph-html" => Ok(DiagramType::MatchgraphSvgHtml),
+            "matchgraph-svg-html" | "match-graph-svg-html" => Ok(DiagramType::MatchgraphSvgHtml),
             "matchgraph-3d" | "match-graph-3d" => Ok(DiagramType::Matchgraph3d),
             "matchgraph-3d-html" | "match-graph-3d-html" => Ok(DiagramType::Matchgraph3dHtml),
             "interactive" | "interactive-html" => Ok(DiagramType::InteractiveHtml),

@@ -117,9 +117,7 @@ std::string render_dem_diagram(const stim::DetectorErrorModel &dem, std::string_
         std::stringstream out;
         stim_draw_internal::dem_match_graph_to_svg_diagram_write_to(dem, out);
         return out.str();
-    } else if (
-        type == "matchgraph-svg-html" || type == "match-graph-svg-html" || type == "matchgraph-html" ||
-        type == "match-graph-html") {
+    } else if (type == "matchgraph-svg-html" || type == "match-graph-svg-html") {
         std::stringstream out;
         stim_draw_internal::dem_match_graph_to_svg_diagram_write_to(dem, out);
         return wrap_svg_as_html_iframe(out.str());
@@ -393,9 +391,8 @@ rust::String circuit_convert_circuit_diagram(
         return rust::String(out.str());
     } else if (
         type == "match-graph-svg" || type == "matchgraph-svg" || type == "matchgraph-svg-html" ||
-        type == "matchgraph-html" || type == "match-graph-svg-html" || type == "match-graph-html" ||
-        type == "match-graph-3d" || type == "matchgraph-3d" || type == "match-graph-3d-html" ||
-        type == "matchgraph-3d-html") {
+        type == "match-graph-svg-html" || type == "match-graph-3d" || type == "matchgraph-3d" ||
+        type == "match-graph-3d-html" || type == "matchgraph-3d-html") {
         stim::DetectorErrorModel dem;
         try {
             dem = stim::ErrorAnalyzer::circuit_to_detector_error_model(circuit.circuit, true, true, false, 1, false, false);
