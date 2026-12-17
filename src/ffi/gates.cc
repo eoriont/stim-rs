@@ -408,6 +408,9 @@ void gates_clifford_string_set_slice_gate(
     CliffordStringHandle &c, int64_t start, int64_t step, size_t slice_length, uint8_t gate_type) {
     validate_slice_bounds(c.value.num_qubits, start, step, slice_length);
     const stim::Gate &g = checked_gate(gate_type);
+    if (slice_length == 0) {
+        return;
+    }
     auto bits = stim::gate_to_bits(g.id);
     for (size_t k = 0; k < slice_length; k++) {
         size_t target_k = static_cast<size_t>(
