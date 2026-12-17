@@ -36,3 +36,26 @@ fn final_qubit_coordinates_in_repeat_block_with_more_coords_than_shift() {
         .collect();
     assert_eq!(got, want);
 }
+
+/// Upstream's slice diagram drawer divides by zero (SIGFPE, killing the process; python stim
+/// crashes the interpreter too) when the requested tick range leaves no tick slices to draw.
+/// stim-rs must report an error instead of aborting.
+#[test]
+fn slice_diagrams_with_no_remaining_ticks_error_instead_of_crashing() {
+    let two_ticks = Circuit::from_text("H 0\nTICK\nH 0\nTICK").unwrap();
+    let one_tick = Circuit::from_text("H 0\nTICK\nH 0").unwrap();
+    for ty in [DiagramType::TimesliceSvg, DiagramType::DetsliceWithOpsSvg] {
+        let opts = |tick: DiagramTick| DiagramOptions {
+            tick: Some(tick),
+            ..Default::default()
+        };
+        assert!(two_ticks.diagram(ty, opts(DiagramTick::from(2))).is_err());
+        assert!(two_ticks.diagram(ty, opts(DiagramTick::from(2..4))).is_err());
+        assert!(one_tick.diagram(ty, opts(DiagramTick::from(2))).is_err());
+        // python: stim.Circuit('H 0\nTICK\nH 0\nTICK').diagram('timeslice-svg', tick=1) succeeds.
+        assert!(two_ticks.diagram(ty, opts(DiagramTick::from(1))).is_ok());
+        // python: stim.Circuit('H 0\nTICK\nH 0').diagram('timeslice-svg', tick=3) succeeds
+        // (upstream's unsigned wraparound leaves one slice).
+        assert!(one_tick.diagram(ty, opts(DiagramTick::from(3))).is_ok());
+    }
+}

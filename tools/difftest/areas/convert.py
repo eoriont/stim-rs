@@ -611,9 +611,12 @@ def rand_tick_spec(rng, dtype, num_ticks, ends_with_tick=False):
         return f"int:{rng.randint(0, 2)}"
     # Upstream stim divides by zero (SIGFPE) in timeslice/detslice-with-ops when
     # tick_slice_start leaves 0 remaining ticks (e.g. tick > num_ticks, or tick == num_ticks
-    # when the circuit ends with TICK). Keep valid ticks within [0, max_start].
+    # when the circuit ends with TICK). python crashes there (recorded as `pycrash`); stim-rs
+    # must return an error instead, so such ticks are generated occasionally.
     is_slice = ("slice" in dtype)
     max_start = max(0, num_ticks - (1 if ends_with_tick else 0)) if is_slice else (num_ticks + 2)
+    if is_slice and rng.random() < 0.05:
+        max_start += 2
     choice = rng.random()
     if choice < 0.4:
         return "None"
