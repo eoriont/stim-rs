@@ -82,6 +82,14 @@ def no_coord_ub(t):
     return c
 
 
+def no_repeat(name):
+    """Intended difference: python builds a bodiless `CircuitInstruction('REPEAT', [])` (which can't
+    be appended anywhere); stim-rs rejects REPEAT in CircuitInstruction::new by design."""
+    if name.upper() == "REPEAT":
+        raise SkipCase("CircuitInstruction('REPEAT') is rejected by stim-rs by design")
+    return name
+
+
 def opt(s):
     return None if s == "None" else int(s)
 
@@ -122,7 +130,7 @@ PY = {
         before_round_data_depolarization=float(p2), before_measure_flip_probability=float(p3),
         after_reset_flip_probability=float(p4))),
     "c.instruction": lambda name, targets, args, tag: fmt_item(stim.CircuitInstruction(
-        name, parse_targets(targets), [float(x) for x in args.split()], tag=tag)),
+        no_repeat(name), parse_targets(targets), [float(x) for x in args.split()], tag=tag)),
     "c.repeat_block": lambda k, body, tag: fmt_item(stim.CircuitRepeatBlock(int(k), stim.Circuit(body), tag=tag)),
     "c.clear": lambda t: _clear(t),
     "c.iter": lambda t: L(fmt_item(x) for x in stim.Circuit(t)),
