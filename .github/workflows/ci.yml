@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint:
+    name: Format, parity, and clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Check Python API parity
+        run: python3 tools/parity.py
+
+      - name: Run clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+  test-ubuntu-simd:
+    name: Test (ubuntu, SIMD ${{ matrix.simd_width }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        simd_width: [64, 128, 256]
+    env:
+      STIM_RS_SIMD_WIDTH: ${{ matrix.simd_width }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: simd-${{ matrix.simd_width }}
+
+      - name: Build and run tests
+        run: cargo test --all-targets
+
+      - name: Run doctests
+        run: cargo test --doc
+
+  test-macos:
+    name: Test (macos)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build and run tests
+        run: cargo test --all-targets
+
+      - name: Run doctests
+        run: cargo test --doc

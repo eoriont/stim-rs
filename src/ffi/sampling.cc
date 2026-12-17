@@ -150,13 +150,86 @@ void sampling_copy_table_transposed_packed(
             stim::inplace_transpose_64x64(transpose_buffer.data(), 1);
 
             uint8_t *row_out = dst + num_major_bytes_in * b1 + (b0 / 8);
-            for (size_t d1 = 0; d1 < n1; d1++) {
-                uint8_t *cell_out = row_out;
-                uint64_t word = transpose_buffer[d1];
-                for (size_t d0 = 0; d0 < n0; d0 += 8) {
-                    *cell_out++ = static_cast<uint8_t>((word >> d0) & 0xFFu);
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+            if (n0 == 64) {
+                for (size_t d1 = 0; d1 < n1; d1++) {
+                    std::memcpy(row_out, &transpose_buffer[d1], 8);
+                    row_out += num_major_bytes_in;
                 }
-                row_out += num_major_bytes_in;
+            } else
+#endif
+            {
+                for (size_t d1 = 0; d1 < n1; d1++) {
+                    uint8_t *cell_out = row_out;
+                    uint64_t word = transpose_buffer[d1];
+                    for (size_t d0 = 0; d0 < n0; d0 += 8) {
+                        *cell_out++ = static_cast<uint8_t>((word >> d0) & 0xFFu);
+                    }
+                    row_out += num_major_bytes_in;
+                }
+            }
+        }
+    }
+}
+
+/// Fast 64x64 block transpose from `(table_shape0, table_shape1)` simd_bit_table into row-major
+/// packed bytes of shape `(table_shape1, ceil(table_shape0 / 8))`, XORing each row with `ref_sample`.
+void sampling_copy_table_transposed_packed_xor_ref(
+    const stim::simd_bit_table<W> &table,
+    size_t table_shape0,
+    size_t table_shape1,
+    const stim::simd_bits<W> &ref_sample,
+    uint8_t *dst,
+    size_t dst_len) {
+    size_t num_major_bytes_in = sampling_div_ceil_8(table_shape0);
+    size_t required = sampling_checked_mul(table_shape1, num_major_bytes_in);
+    if (dst_len != required) {
+        std::stringstream ss;
+        ss << "Expected output buffer of " << required << " bytes, got " << dst_len << ".";
+        throw std::invalid_argument(ss.str());
+    }
+    if (table_shape0 == 0 || table_shape1 == 0) {
+        return;
+    }
+
+    std::array<uint64_t, 64> transpose_buffer;
+    for (size_t b0 = 0; b0 < table_shape0; b0 += 64) {
+        size_t n0 = std::min(size_t{64}, table_shape0 - b0);
+        uint64_t ref_word = ref_sample.u64[b0 / 64];
+        if (n0 < 64) {
+            ref_word &= (uint64_t{1} << n0) - 1u;
+        }
+        for (size_t b1 = 0; b1 < table_shape1; b1 += 64) {
+            size_t n1 = std::min(size_t{64}, table_shape1 - b1);
+
+            for (size_t d0 = 0; d0 < n0; d0++) {
+                transpose_buffer[d0] = table[b0 + d0].u64[b1 / 64];
+            }
+            for (size_t d0 = n0; d0 < 64; d0++) {
+                transpose_buffer[d0] = 0;
+            }
+
+            stim::inplace_transpose_64x64(transpose_buffer.data(), 1);
+
+            uint8_t *row_out = dst + num_major_bytes_in * b1 + (b0 / 8);
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+            if (n0 == 64) {
+                for (size_t d1 = 0; d1 < n1; d1++) {
+                    uint64_t word = transpose_buffer[d1] ^ ref_word;
+                    std::memcpy(row_out, &word, 8);
+                    row_out += num_major_bytes_in;
+                }
+            } else
+#endif
+            {
+                for (size_t d1 = 0; d1 < n1; d1++) {
+                    uint8_t *cell_out = row_out;
+                    uint64_t word = transpose_buffer[d1] ^ ref_word;
+                    for (size_t d0 = 0; d0 < n0; d0 += 8) {
+                        *cell_out++ = static_cast<uint8_t>((word >> d0) & 0xFFu);
+                    }
+                    row_out += num_major_bytes_in;
+                }
             }
         }
     }
@@ -274,13 +347,14 @@ rust::Vec<uint8_t> sampling_extract_bit_slice_packed(
 
 CompiledMeasurementSamplerHandle::CompiledMeasurementSamplerHandle(
     stim::simd_bits<W> ref_sample,
-    stim::Circuit circuit,
+    stim::Circuit init_circuit,
     bool skip_reference_sample,
     std::mt19937_64 &&rng)
     : ref_sample(std::move(ref_sample)),
-      circuit(std::move(circuit)),
+      circuit_stats(init_circuit.compute_stats()),
+      circuit(std::move(init_circuit)),
       skip_reference_sample(skip_reference_sample),
-      rng(std::move(rng)) {
+      frame_sim(circuit_stats, stim::FrameSimulatorMode::STORE_MEASUREMENTS_TO_MEMORY, 0, std::move(rng)) {
 }
 
 std::unique_ptr<CompiledMeasurementSamplerHandle> sampling_measurement_sampler_new(
@@ -335,7 +409,7 @@ std::unique_ptr<CompiledMeasurementSamplerHandle> sampling_measurement_sampler_n
 }
 
 size_t sampling_measurement_sampler_num_measurements(const CompiledMeasurementSamplerHandle &sampler) {
-    return sampler.circuit.count_measurements();
+    return sampler.circuit_stats.num_measurements;
 }
 
 bool sampling_measurement_sampler_skip_reference_sample(const CompiledMeasurementSamplerHandle &sampler) {
@@ -348,7 +422,7 @@ rust::String sampling_measurement_sampler_circuit_str(const CompiledMeasurementS
 
 void sampling_measurement_sampler_sample_into_packed(
     CompiledMeasurementSamplerHandle &sampler, size_t shots, rust::Slice<uint8_t> out) {
-    size_t num_measurements = sampler.circuit.count_measurements();
+    size_t num_measurements = sampler.circuit_stats.num_measurements;
     size_t required = sampling_checked_mul(shots, sampling_div_ceil_8(num_measurements));
     if (out.size() != required) {
         std::stringstream ss;
@@ -356,18 +430,18 @@ void sampling_measurement_sampler_sample_into_packed(
         throw std::invalid_argument(ss.str());
     }
 
+    sampler.frame_sim.configure_for(
+        sampler.circuit_stats, stim::FrameSimulatorMode::STORE_MEASUREMENTS_TO_MEMORY, shots);
+    sampler.frame_sim.reset_all();
+    sampler.frame_sim.do_circuit(sampler.circuit);
+
+    const auto &meas_data = sampler.frame_sim.m_record.storage;
     if (sampler.ref_sample.not_zero()) {
-        // Avoid double-transposing when reference_sample is non-zero:
-        // transposed_vs_ref produces (shots, num_measurements) directly.
-        stim::simd_bit_table<W> table = stim::sample_batch_measurements<W>(
-            sampler.circuit, sampler.ref_sample, shots, sampler.rng, true);
-        sampling_copy_table_direct_packed(table, shots, num_measurements, out.data(), out.size());
+        sampling_copy_table_transposed_packed_xor_ref(
+            meas_data, num_measurements, shots, sampler.ref_sample, out.data(), out.size());
     } else {
-        // Zero reference sample: sample_batch_measurements(..., false) returns (num_measurements, shots)
-        // with no internal transpose, then we 64x64-block-transpose directly into `out`.
-        stim::simd_bit_table<W> table = stim::sample_batch_measurements<W>(
-            sampler.circuit, sampler.ref_sample, shots, sampler.rng, false);
-        sampling_copy_table_transposed_packed(table, num_measurements, shots, out.data(), out.size());
+        sampling_copy_table_transposed_packed(
+            meas_data, num_measurements, shots, out.data(), out.size());
     }
 }
 
@@ -381,7 +455,7 @@ void sampling_measurement_sampler_sample_write(
     auto fmt = sampling_format_to_enum(sampling_to_sv(format));
     stim::RaiiFile out(path_sv, "wb");
     stim::sample_batch_measurements_writing_results_to_disk<W>(
-        sampler.circuit, sampler.ref_sample, shots, out.f, fmt, sampler.rng);
+        sampler.circuit, sampler.ref_sample, shots, out.f, fmt, sampler.frame_sim.rng);
 }
 
 // ============================================================================

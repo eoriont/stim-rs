@@ -28,13 +28,14 @@ fn check_qubits(targets: &[usize]) -> Result<Vec<u32>, StimError> {
 }
 
 fn check_two_qubit_targets(targets: &[usize]) -> Result<Vec<u32>, StimError> {
-    if !targets.len().is_multiple_of(2) {
+    if targets.len() % 2 != 0 {
         return Err(StimError::InvalidArgument(
             "Two qubit operation requires an even number of targets.".into(),
         ));
     }
     let out = check_qubits(targets)?;
-    for &[q0, q1] in out.as_chunks::<2>().0 {
+    for pair in out.chunks_exact(2) {
+        let (q0, q1) = (pair[0], pair[1]);
         if q0 == q1 {
             return Err(StimError::InvalidArgument(format!(
                 "Two qubit operation can't target the same target ({q0}) twice."

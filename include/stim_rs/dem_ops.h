@@ -21,7 +21,6 @@ struct DemOpsInstruction;
 struct DemOpsRepeatMeta;
 struct DemOpsDetectorCoordinates;
 struct DemOpsFinalShift;
-struct DemOpsSampleBatch;
 
 struct DemSamplerHandle {
     explicit DemSamplerHandle(stim::DemSampler<W> sampler);
@@ -93,14 +92,17 @@ std::unique_ptr<DemSamplerHandle> dem_ops_sampler_create(
 uint64_t dem_ops_sampler_num_detectors(const DemSamplerHandle &sampler);
 uint64_t dem_ops_sampler_num_observables(const DemSamplerHandle &sampler);
 uint64_t dem_ops_sampler_num_errors(const DemSamplerHandle &sampler);
-DemOpsSampleBatch dem_ops_sampler_sample(
+void dem_ops_sampler_sample_into_packed(
     DemSamplerHandle &sampler,
     size_t shots,
     bool return_errors,
     bool has_replay,
     rust::Slice<const uint8_t> replay_bytes,
     size_t replay_rows,
-    size_t replay_cols);
+    size_t replay_cols,
+    rust::Slice<uint8_t> det_out,
+    rust::Slice<uint8_t> obs_out,
+    rust::Slice<uint8_t> err_out);
 void dem_ops_sampler_sample_write(
     DemSamplerHandle &sampler,
     size_t shots,

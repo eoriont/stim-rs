@@ -1,17 +1,118 @@
-# `FlipSimulator` Benchmark Comparison (`stim-rs` vs Python `stim`)
+# Benchmark Comparison (`stim-rs` vs Python `stim`)
 
-This document compares `stim_rs::FlipSimulator` against the official Python `stim.FlipSimulator`
+This document compares `stim-rs` (`0.2.0`) against official Python `stim` at the same upstream
+Stim revision (`ffe0d04`, version `1.17.dev1793079540`).
+
+---
+
+## Surface Code Suite (`d = 5..25`)
+
+### Environment
+
+- **Host / CPU**: Slurm node `c05`, AMD EPYC 9654 96-Core Processor (x86_64, SSE2/AVX2/AVX-512),
+  single allocation (`-c 16 --mem 32G`) running Python, Rust `W=128`, and Rust `W=256` back-to-back.
+- **Rust (`stim-rs`)**: `--bench` (release profile, `-O3 -DNDEBUG`), compiled with GCC `11.4.0`:
+  - `STIM_RS_SIMD_WIDTH=128` (128-bit SSE2, apples-to-apples with Python `_stim_sse2`, bit-identical seeded outputs)
+  - `STIM_RS_SIMD_WIDTH=256` (256-bit AVX2, matching native host width)
+- **Python (`pyref`)**: `/home/tarr/stim-rs/pyref/bin/python`, `stim._stim_sse2` (128-bit SSE2 prebuilt wheel compiled with GCC `14.2.1`).
+
+### Circuit & Workloads
+
+- **Circuit**: `surface_code:rotated_memory_z`, `distance = d`, `rounds = d` for `d in [5, 9, 13, 17, 21, 25]`,
+  with `after_clifford_depolarization = 0.001`, `before_round_data_depolarization = 0.001`,
+  `before_measure_flip_probability = 0.001`, `after_reset_flip_probability = 0.001`.
+- **Workloads** (1 warmup call, then median of 7 iterations; 3 iterations for `dem_extract` at `d >= 17`):
+  1. **Measurement sampling (`meas_sample`)**: `10,000` bit-packed shots (`seed = 42`), `CompiledMeasurementSampler::sample` vs `CompiledMeasurementSampler.sample(shots, bit_packed=True)`.
+  2. **Detection sampling (`det_sample`)**: `10,000` bit-packed shots (`seed = 42`), `CompiledDetectorSampler::sample_separate_observables` vs `CompiledDetectorSampler.sample(shots, bit_packed=True, separate_observables=True)`.
+  3. **DEM sampling (`dem_sample`)**: `10,000` bit-packed shots (`seed = 42`), `CompiledDemSampler::sample` (`return_errors = false`) vs `CompiledDemSampler.sample(shots, bit_packed=True, return_errors=False)` on the decomposed DEM.
+  4. **DEM extraction (`dem_extract`)**: `Circuit::detector_error_model_with(decompose_errors = true)` vs `Circuit.detector_error_model(decompose_errors=True)`.
+
+### Results (median wall time in ms)
+
+All 24 `(workload, d)` pairs at `W=128` matched Python's popcount/error-count checksums bit-for-bit (`ck_eq = true`).
+
+#### Measurement sampling (`10,000` shots, bit-packed)
+
+| `d` (`rounds`) | Python `W=128` | Rust `W=128` (`Rs/Py`) | Rust `W=256` (`Rs/Py`) | `W=128` checksum |
+|---:|---:|---:|---:|---:|
+| 5 | 0.673 ms | 0.783 ms (1.16×) | 0.457 ms (0.68×) | 441,771 (exact) |
+| 9 | 3.344 ms | 4.116 ms (1.23×) | 2.327 ms (0.70×) | 2,388,633 (exact) |
+| 13 | 10.073 ms | 12.036 ms (1.19×) | 7.272 ms (0.72×) | 7,084,347 (exact) |
+| 17 | 24.856 ms | 27.822 ms (1.12×) | 16.739 ms (0.67×) | 15,920,371 (exact) |
+| 21 | 46.944 ms | 53.765 ms (1.15×) | 34.251 ms (0.73×) | 30,294,214 (exact) |
+| 25 | 79.750 ms | 92.879 ms (1.16×) | 59.495 ms (0.75×) | 51,887,049 (exact) |
+
+#### Detection sampling (`10,000` shots, bit-packed, separate observables)
+
+| `d` (`rounds`) | Python `W=128` | Rust `W=128` (`Rs/Py`) | Rust `W=256` (`Rs/Py`) | `W=128` checksum |
+|---:|---:|---:|---:|---:|
+| 5 | 0.590 ms | 0.807 ms (1.37×) | 0.481 ms (0.81×) | 18,236 (exact) |
+| 9 | 3.148 ms | 4.065 ms (1.29×) | 2.378 ms (0.76×) | 121,337 (exact) |
+| 13 | 9.782 ms | 12.026 ms (1.23×) | 7.389 ms (0.76×) | 383,207 (exact) |
+| 17 | 23.169 ms | 27.926 ms (1.21×) | 17.523 ms (0.76×) | 878,094 (exact) |
+| 21 | 45.971 ms | 54.692 ms (1.19×) | 34.971 ms (0.76×) | 1,680,123 (exact) |
+| 25 | 78.389 ms | 93.239 ms (1.19×) | 59.934 ms (0.76×) | 2,860,150 (exact) |
+
+#### DEM sampling (`10,000` shots, bit-packed)
+
+| `d` (`rounds`) | Python `W=128` | Rust `W=128` (`Rs/Py`) | Rust `W=256` (`Rs/Py`) | `W=128` checksum |
+|---:|---:|---:|---:|---:|
+| 5 | 0.722 ms | 0.777 ms (1.08×) | 0.591 ms (0.82×) | 18,388 (exact) |
+| 9 | 4.758 ms | 4.917 ms (1.03×) | 4.072 ms (0.86×) | 121,740 (exact) |
+| 13 | 16.095 ms | 16.396 ms (1.02×) | 13.792 ms (0.86×) | 381,816 (exact) |
+| 17 | 37.905 ms | 38.320 ms (1.01×) | 32.781 ms (0.86×) | 875,490 (exact) |
+| 21 | 72.084 ms | 73.421 ms (1.02×) | 63.249 ms (0.88×) | 1,679,372 (exact) |
+| 25 | 124.737 ms | 126.154 ms (1.01×) | 109.009 ms (0.87×) | 2,860,888 (exact) |
+
+#### DEM extraction (`decompose_errors = true`)
+
+| `d` (`rounds`) | Python `W=128` | Rust `W=128` (`Rs/Py`) | Rust `W=256` (`Rs/Py`) | `num_errors` |
+|---:|---:|---:|---:|---:|
+| 5 | 5.402 ms | 4.672 ms (0.86×) | 4.648 ms (0.86×) | 1,953 (exact) |
+| 9 | 19.670 ms | 16.603 ms (0.84×) | 16.604 ms (0.84×) | 14,966 (exact) |
+| 13 | 43.987 ms | 36.692 ms (0.83×) | 36.697 ms (0.83×) | 48,134 (exact) |
+| 17 | 79.764 ms | 65.726 ms (0.82×) | 66.194 ms (0.83×) | 111,222 (exact) |
+| 21 | 124.883 ms | 103.615 ms (0.83×) | 104.461 ms (0.84×) | 213,830 (exact) |
+| 25 | 184.006 ms | 152.344 ms (0.83×) | 152.487 ms (0.83×) | 365,558 (exact) |
+
+### Performance fixes applied
+
+Initial runs revealed three binding-layer bottlenecks that made Rust `1.3–2.15×` slower than Python:
+
+1. **Missing `-DNDEBUG` on C++ shims (`build.rs`)**: `cxx_build` did not define `NDEBUG`, leaving Stim's debug `assert(...)` checks active inside header-instantiated templates (`FrameSimulator<W>`, `DemSampler<W>`, `simd_bit_table<W>`). Adding `.define("NDEBUG", None)` aligned the shims with `libstim`'s Release build.
+2. **Byte-by-byte `rust::Vec::push_back(0)` in `dem_ops.cc`**: `transpose_table_to_bit_packed` zero-filled the output `rust::Vec<uint8_t>` one byte at a time (~19.5M calls at `d=25`), making `dem_sample` `1.8–2.15×` slower than Python (`225 ms` vs `125 ms` at `d=25`). Pre-allocating the output `Vec<u8>` in Rust and writing directly into `&mut [u8]` with 64-bit `memcpy` stores brought `W=128` to `1.01×` (`126 ms`) and `W=256` to `0.87×` (`109 ms`).
+3. **Extra `FrameSimulator` and `transposed_vs_ref` allocations in `sampling.cc`**: `CompiledMeasurementSampler` re-allocated a `FrameSimulator` and allocated a full intermediate `transposed_vs_ref` bit table on every call. Reusing `FrameSimulator` inside `CompiledMeasurementSamplerHandle` and fusing the `ref_sample` XOR into the 64×64 block transpose reduced `W=256` `meas_sample` at `d=25` from `89.1 ms` to `59.5 ms` (`0.75×` of Python).
+
+At equal `W=128`, measurement and detection sampling are still 12-37% slower than Python, worst at small `d`. The cause has not been established; one untested candidate is the compiler (GCC 11.4 here, GCC 14.2 for the PyPI wheel). At `W=256` (AVX2) `stim-rs` is 12-33% faster than that wheel on all four workloads, but that compares different SIMD widths.
+
+### Reproducing the surface-code benchmark
+
+```bash
+. /home/tarr/stim-rs/env.sh
+srun -Q -p debug --exclude=c00,c01,c03,c04 -c 16 --mem 32G -t 30 --chdir /home/tarr/stim-rs/wt/release bash -lc '
+set -e
+/home/tarr/stim-rs/pyref/bin/python benches/surface_code_bench.py
+STIM_RS_SIMD_WIDTH=128 CARGO_TARGET_DIR=$PWD/target128 cargo bench --bench surface_code_bench
+STIM_RS_SIMD_WIDTH=256 cargo bench --bench surface_code_bench
+'
+```
+
+---
+
+## `FlipSimulator` Benchmark Comparison (`stim-rs` vs Python `stim`)
+
+This section compares `stim_rs::FlipSimulator` against official Python `stim.FlipSimulator`
 (same upstream Stim revision `ffe0d04`, version `1.17.dev1793079540`) across three workloads on the
 same compute node.
 
-## Environment
+### Environment
 
 - **Host / CPU**: `c04`, AMD EPYC 9654 96-Core Processor (x86_64, AVX2/AVX-512 capable)
 - **Rust (`stim-rs`)**: `--release`, `STIM_RS_SIMD_WIDTH=256` (AVX2 256-bit SIMD words)
 - **Python (`pyref`)**: `/home/tarr/stim-rs/pyref/bin/python`, `stim._stim_sse2` (128-bit SSE2 build;
   this venv ships `_stim_sse2` and `_stim_polyfill`, without `_stim_avx2`)
 
-## Workloads
+### Workloads
 
 1. **Surface code batch simulation (`d=5, r=5`)**:
    - `surface_code:rotated_memory_x`, `distance=5`, `rounds=5`, `after_clifford_depolarization=0.005`,
@@ -26,7 +127,7 @@ same compute node.
 3. **Masked Pauli error broadcasting (`100` qubits × `1024` instances, `p = 0.05`)**:
    - `200` iterations of `broadcast_pauli_errors` with an alternating `0xAA` mask.
 
-## Results
+### Results
 
 | Workload | `stim-rs` (Rust, W=256) | Python `stim` (`_stim_sse2`, W=128) | Speedup (Rust / Python) | Checksum / parity |
 |---|---:|---:|---:|---|
@@ -42,7 +143,7 @@ the first `clear()` draw from different offsets of the PRNG stream when `W` diff
 seeded simulations with `batch_size` a multiple of 256 (such as `examples/flip_simulator.rs` and
 `tests/flip_simulator.rs::seeded_exact_parity_with_python_stim`) match Python bit-for-bit.
 
-## Observations
+### Observations
 
 - **Surface code simulation**: `stim-rs` writes transposed bit-packed tables directly into a Rust
   `Vec<u8>` buffer via Stim's `inplace_transpose_64x64`, and benefits from 256-bit AVX2 vs `pyref`'s
@@ -55,7 +156,7 @@ seeded simulations with `batch_size` a multiple of 256 (such as `examples/flip_s
   array bit-by-bit as in Stim's pybind wrapper, giving a 15.7× speedup while producing the exact
   same bits (`x_ones = 25,384`).
 
-## Reproducing
+### Reproducing the `FlipSimulator` benchmark
 
 Build and run the Rust benchmark:
 

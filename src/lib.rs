@@ -52,6 +52,10 @@ pub use tableau::*;
 pub use tableau_simulator::*;
 pub use util::Endian;
 
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+extern "C" {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
