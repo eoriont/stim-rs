@@ -9,6 +9,8 @@ All notable changes to `stim-rs` are documented in this file.
 - **Seeded RNG compatibility**: Seeds are now combined with Stim's version-specific constant before initializing the rng, as Python `stim` does. `0.1.0` used the raw integer. Seeded outputs therefore change relative to `0.1.0`, and now match official Python `stim` bit-for-bit when compiled with the same SIMD width.
 - **SIMD flag alignment**: `build.rs` now passes the same x86_64 SIMD architecture flags to the C++ shim as Stim's `CMakeLists.txt` (`-march=native` when `STIM_RS_SIMD_WIDTH` is unset; `-mavx2 -msse2` for `256`, `-mno-avx2 -msse2` for `128`, and `-mno-avx2 -mno-sse2` for `64`). Previously the shim and `libstim` could disagree on `stim::MAX_BITWORD_WIDTH`.
 - **Always-optimized `libstim`**: `build.rs` now always builds the vendored `libstim` static library with CMake's `Release` profile (even for Cargo debug builds) and builds only the `libstim` target.
+- **New error variant**: `StimError` gained `InvalidArgument`, so an exhaustive `match` on it needs a new arm. `DetectorErrorModel::append_from_file` returns it for unusable paths.
+- **Panics**: `DemTarget::{relative_detector, observable, shift}` panic on ids that Stim can't represent. `0.1.0` didn't check. Use `relative_detector_id`, `logical_observable_id` and `checked_shift` for a `Result`.
 - **DEM error handling**: Invalid arguments passed to `DetectorErrorModel` append methods now return `Err(StimError)` instead of aborting the process.
 
 ### Added
@@ -27,8 +29,14 @@ All notable changes to `stim-rs` are documented in this file.
   - Added examples `flip_simulator`, `tableau_pauli`, `detector_sampling_file`, and `circuit_analysis`.
   - Added `tools/parity.py` and `parity/*.tsv` coverage tables.
   - Added surface-code benchmarks (`benches/surface_code_bench.rs`, `benches/surface_code_bench.py`) and comparison report (`benches/compare.md`).
+  - Added a differential fuzzer against Python `stim` (`tools/difftest`) and a sanitizer runner (`tools/asan_test.sh`).
   - Added GitHub Actions CI workflow (`.github/workflows/ci.yml`) covering formatting, clippy, parity checks, macOS, and Ubuntu 64/128/256-bit SIMD matrix.
 - **Crate packaging**: configured `Cargo.toml` `include` list and CMake `find_package` guards in `build.rs` so `cargo package` bundles only the files needed to build from source under crates.io's 10 MB limit.
+
+### Fixed relative to Python `stim`
+
+- `Circuit::solve_flow_measurements` no longer loses the solution of a flow because another flow in the same call is unsolvable.
+- Many inputs that crash Python `stim` or make it read or write out of bounds return an error or a defined result. `tools/difftest/INTENDED.md` lists them.
 
 ### Compatibility
 

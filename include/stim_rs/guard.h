@@ -13,9 +13,11 @@
 #include <cstdint>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 #include "stim/circuit/circuit.h"
 #include "stim/dem/detector_error_model.h"
+#include "stim/io/stim_data_formats.h"
 #include "stim/mem/simd_word.h"
 
 namespace stimrs {
@@ -101,6 +103,14 @@ void check_circuit_args(const stim::Circuit &circuit, const char *what);
 void check_observable_indices(const stim::Circuit &circuit);
 /// Throws if a sparse Pauli string text ("X5*Z7") names an index above TARGET_VALUE_MASK.
 void check_sparse_pauli_text(const char *data, size_t size);
+/// Throws if simulating a reference sample of the circuit would need an absurdly large tableau.
+void check_reference_sample(const stim::Circuit &circuit);
+/// Throws if a DETECTOR or OBSERVABLE_INCLUDE refers to a measurement before the start of the circuit.
+void check_annotation_lookbacks(const stim::Circuit &circuit);
+/// Throws if one of the first `max_records` lines of a `hits` file names a bit at or past
+/// `bits_per_record`. Stim's batch readers don't check this and write out of bounds. The file must be a
+/// regular file, because it is read twice. Does nothing for other formats.
+void check_hits_file(std::string_view path, stim::SampleFormat format, uint64_t bits_per_record, uint64_t max_records);
 /// Throws if `depth` exceeds `MAX_NESTING`.
 void check_circuit_depth(size_t depth, const char *what);
 

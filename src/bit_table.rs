@@ -28,6 +28,7 @@ impl BitTable {
     }
 
     /// Wraps already packed bytes. `data` must hold exactly `rows * ceil(cols / 8)` bytes.
+    /// Unused high bits in the last byte of each row are cleared.
     pub fn from_packed(rows: usize, cols: usize, data: Vec<u8>) -> Result<Self, StimError> {
         if rows.checked_mul(cols.div_ceil(8)) != Some(data.len()) {
             return Err(StimError::InvalidArgument(format!(
@@ -35,7 +36,20 @@ impl BitTable {
                 data.len()
             )));
         }
-        Ok(Self { rows, cols, data })
+        let mut out = Self { rows, cols, data };
+        out.clear_padding();
+        Ok(out)
+    }
+
+    /// Zeroes the unused high bits in the last byte of each row, so that equal tables compare equal.
+    fn clear_padding(&mut self) {
+        let used = self.cols % 8;
+        if used != 0 {
+            let stride = self.row_stride();
+            for byte in self.data.iter_mut().skip(stride - 1).step_by(stride) {
+                *byte &= (1 << used) - 1;
+            }
+        }
     }
 
     /// Packs rows of bools. Every row must have length `cols`.

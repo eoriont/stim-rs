@@ -310,9 +310,20 @@ impl CircuitRepeatBlock {
 impl fmt::Display for CircuitRepeatBlock {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut c = Circuit::new();
-        c.append_repeat_block(self)
-            .expect("validated CircuitRepeatBlock always formats");
-        f.write_str(&c.to_stim_string())
+        if c.append_repeat_block(self).is_ok() {
+            return f.write_str(&c.to_stim_string());
+        }
+        // The body is already nested as deeply as a `Circuit` allows. Print the block by hand, taking the
+        // first line (which escapes the tag) from a block with a trivial body.
+        let tick = Circuit::from_text("TICK").map_err(|_| fmt::Error)?;
+        c.append_repeat_block(&Self::from_parts(self.repeat_count, tick, self.tag.clone()))
+            .map_err(|_| fmt::Error)?;
+        let text = c.to_stim_string();
+        writeln!(f, "{}", text.lines().next().unwrap_or_default())?;
+        for line in self.body.to_stim_string().lines() {
+            writeln!(f, "    {line}")?;
+        }
+        f.write_str("}")
     }
 }
 

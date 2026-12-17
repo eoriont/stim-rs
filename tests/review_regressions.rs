@@ -1,0 +1,152 @@
+//! Regression tests for memory errors that were reachable from safe Rust through upstream code. Each
+//! one crashed or wrote out of bounds before it was fixed, so run them under `tools/asan_test.sh` too.
+
+use stim_rs::*;
+
+fn circuit(text: &str) -> Circuit {
+    Circuit::from_text(text).unwrap()
+}
+
+#[test]
+fn flow_text_with_huge_or_missing_terms() {
+    assert!(Flow::from_text("X1000000*Z18446744073709551614 -> 1").is_err());
+    assert!(Flow::from_text("X10000000000000 -> 1").is_err());
+    // A heap string with no slack, so that reading past its end is visible to AddressSanitizer.
+    let text: Box<str> = "X -> -".into();
+    assert!(Flow::from_text(&text).is_err());
+    // Indices in brackets have a larger range than qubits.
+    for text in ["X5 -> Z7 xor rec[-20000000]", "1 -> Z xor obs[4000000000]"] {
+        assert!(Flow::from_text(text).is_ok(), "{text}");
+    }
+}
+
+#[test]
+fn solve_flow_measurements_with_many_flows() {
+    let good = Flow::from_text("X -> Z").unwrap();
+    let bad = Flow::from_text("X -> X").unwrap();
+    let c = circuit("H 0");
+    // python gives [None, [], None, [], []] here, although it solves the third flow when given alone.
+    let flows = [
+        bad.clone(),
+        good.clone(),
+        good.clone(),
+        good.clone(),
+        good.clone(),
+    ];
+    let solved = c.solve_flow_measurements(&flows).unwrap();
+    assert_eq!(
+        solved,
+        [None, Some(vec![]), Some(vec![]), Some(vec![]), Some(vec![])]
+    );
+    let many: Vec<Flow> = (0..1000)
+        .map(|k| {
+            if k % 3 == 0 {
+                bad.clone()
+            } else {
+                good.clone()
+            }
+        })
+        .collect();
+    let solved = c.solve_flow_measurements(&many).unwrap();
+    for (k, s) in solved.iter().enumerate() {
+        assert_eq!(s.is_none(), k % 3 == 0, "{k}");
+    }
+}
+
+#[test]
+fn hits_files_with_indices_past_the_record() {
+    let dir = std::env::temp_dir().join(format!("stim_rs_review_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("in.hits");
+    let out = dir.join("out.01");
+
+    let dem = DetectorErrorModel::from_text("error(0.1) D0\nerror(0.1) D1").unwrap();
+    let replay = |text: &str, shots: usize| {
+        std::fs::write(&path, text).unwrap();
+        let options = DemSampleWriteOptions {
+            det_out_file: Some(out.clone()),
+            det_out_format: "01".parse().unwrap(),
+            replay_err_in_file: Some(path.clone()),
+            replay_err_in_format: "hits".parse().unwrap(),
+            ..Default::default()
+        };
+        dem.compile_sampler(Some(1))
+            .unwrap()
+            .sample_write(shots, options)
+            .map(|()| std::fs::read_to_string(&out).unwrap())
+    };
+    assert_eq!(replay("1\n\n0,1\n", 3).unwrap(), "01\n00\n11\n");
+    assert!(replay("9999999\n", 1).is_err());
+    assert!(replay("2\n", 1).is_err());
+    assert!(replay("18446744073709551617\n", 1).is_err());
+
+    std::fs::write(&path, "9999999\n").unwrap();
+    let converter = circuit("M 0\nDETECTOR rec[-1]")
+        .compile_m2d_converter(false)
+        .unwrap();
+    let convert = || {
+        let options = ConvertFileOptions {
+            measurements_format: "hits".parse().unwrap(),
+            ..Default::default()
+        };
+        converter.convert_file(&path, &out, options)
+    };
+    assert!(convert().is_err());
+    std::fs::write(&path, "0\n\n").unwrap();
+    assert!(convert().is_ok());
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), "1\n0\n");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn qasm_export_rejects_lookbacks_before_the_start() {
+    assert!(circuit("DETECTOR rec[-1]").to_qasm(3, false).is_err());
+    assert!(circuit("M 0\nDETECTOR rec[-5]").to_qasm(3, false).is_err());
+    assert!(circuit("REPEAT 3 {\nM 0\nDETECTOR rec[-2]\n}")
+        .to_qasm(3, false)
+        .is_err());
+    assert!(
+        circuit("M 0\nREPEAT 3 {\nM 0\nDETECTOR rec[-2]\n}\nDETECTOR rec[-4]")
+            .to_qasm(3, false)
+            .is_ok()
+    );
+}
+
+#[test]
+fn reference_samples_of_huge_circuits_are_errors() {
+    let c = circuit("H 16777214\nM 0\nDETECTOR rec[-1]");
+    assert!(c.reference_sample().is_err());
+    assert!(c.reference_detector_and_observable_signs().is_err());
+    assert!(c.compile_sampler(CompileSamplerOptions::default()).is_err());
+    assert!(c.compile_m2d_converter(false).is_err());
+    assert!(c.to_qasm(3, false).is_err());
+    assert!(TableauSimulator::new(Some(1))
+        .do_circuit_repeated(&c, 2)
+        .is_err());
+}
+
+#[test]
+fn values_that_used_to_panic() {
+    assert!("D4611686018427387904".parse::<CoordFilter>().is_err());
+    assert!("L4294967296".parse::<CoordFilter>().is_err());
+
+    let mut text = "H 0".to_string();
+    for _ in 0..200 {
+        text = format!("REPEAT 2 {{\n{text}\n}}");
+    }
+    let block = CircuitRepeatBlock::new(3, circuit(&text), "a]b").unwrap();
+    let shown = block.to_string();
+    assert!(
+        shown.starts_with("REPEAT[a\\Cb] 3 {\n    REPEAT 2 {\n"),
+        "{shown}"
+    );
+    assert_eq!(shown.matches('}').count(), 201);
+}
+
+#[test]
+fn bit_table_ignores_padding_bits() {
+    let a = BitTable::from_packed(2, 3, vec![0xFF, 0xF8]).unwrap();
+    let b = BitTable::from_packed(2, 3, vec![0x07, 0x00]).unwrap();
+    assert_eq!(a, b);
+    assert!(BitTable::from_packed(2, 0, vec![]).is_ok());
+}
