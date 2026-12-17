@@ -2,7 +2,7 @@ use crate::ffi;
 use crate::ffi::tableau_sim as sim_ffi;
 use crate::gate_target::VALUE_MASK;
 use crate::util::bool_vec_from_u8;
-use crate::{Circuit, CircuitInstruction, PauliString, StimError, Tableau};
+use crate::{Circuit, CircuitInstruction, CircuitRepeatBlock, PauliString, StimError, Tableau};
 use cxx::UniquePtr;
 use std::collections::HashSet;
 use std::fmt;
@@ -101,6 +101,18 @@ impl TableauSimOperation for &CircuitInstruction {
 impl TableauSimOperation for CircuitInstruction {
     fn apply_to_tableau_simulator(self, sim: &mut TableauSimulator) -> Result<(), StimError> {
         sim.do_instruction(&self)
+    }
+}
+
+impl TableauSimOperation for &CircuitRepeatBlock {
+    fn apply_to_tableau_simulator(self, sim: &mut TableauSimulator) -> Result<(), StimError> {
+        sim.do_circuit_repeated(&self.body_copy(), self.repeat_count())
+    }
+}
+
+impl TableauSimOperation for CircuitRepeatBlock {
+    fn apply_to_tableau_simulator(self, sim: &mut TableauSimulator) -> Result<(), StimError> {
+        sim.do_circuit_repeated(&self.body_copy(), self.repeat_count())
     }
 }
 
@@ -473,6 +485,16 @@ impl TableauSimulator {
     /// ```
     pub fn do_circuit(&mut self, circuit: &Circuit) -> Result<(), StimError> {
         sim_ffi::tableau_sim_do_circuit(self.as_pin_mut(), circuit.as_ref())?;
+        Ok(())
+    }
+
+    /// Applies a [`Circuit`] repeatedly (`repetitions` times) to the simulator's state.
+    pub fn do_circuit_repeated(
+        &mut self,
+        circuit: &Circuit,
+        repetitions: u64,
+    ) -> Result<(), StimError> {
+        sim_ffi::tableau_sim_do_circuit_repeated(self.as_pin_mut(), circuit.as_ref(), repetitions)?;
         Ok(())
     }
 
