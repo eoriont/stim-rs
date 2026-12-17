@@ -477,7 +477,7 @@ pub struct CircuitErrorLocation {
     noise_tag: String,
     tick_offset: u64,
     flipped_pauli_product: Vec<GateTargetWithCoords>,
-    flipped_measurement: Option<FlippedMeasurement>,
+    flipped_measurement: FlippedMeasurement,
     instruction_targets: CircuitTargetsInsideInstruction,
     stack_frames: Vec<CircuitErrorLocationStackFrame>,
 }
@@ -493,7 +493,7 @@ impl CircuitErrorLocation {
         noise_tag: impl Into<String>,
     ) -> Self {
         let flipped_measurement =
-            flipped_measurement.filter(|m| m.record_index.is_some() || !m.observable.is_empty());
+            flipped_measurement.unwrap_or_else(|| FlippedMeasurement::new(None, Vec::new()));
         Self {
             noise_tag: noise_tag.into(),
             tick_offset,
@@ -521,7 +521,11 @@ impl CircuitErrorLocation {
 
     /// Returns the measurement flipped by this error mechanism, or `None` if it is not a measurement error.
     pub fn flipped_measurement(&self) -> Option<&FlippedMeasurement> {
-        self.flipped_measurement.as_ref()
+        if self.flipped_measurement.observable.is_empty() {
+            None
+        } else {
+            Some(&self.flipped_measurement)
+        }
     }
 
     /// Returns the specific instruction and target range that produced this error.
@@ -535,13 +539,6 @@ impl CircuitErrorLocation {
     }
 
     pub(crate) fn to_raw(&self) -> ffi::RawCircuitErrorLocation {
-        let flipped_measurement = match &self.flipped_measurement {
-            Some(m) => m.to_raw(),
-            None => ffi::RawFlippedMeasurement {
-                record_index: u64::MAX,
-                observable: Vec::new(),
-            },
-        };
         ffi::RawCircuitErrorLocation {
             noise_tag: self.noise_tag.clone(),
             tick_offset: self.tick_offset,
@@ -550,7 +547,7 @@ impl CircuitErrorLocation {
                 .iter()
                 .map(|p| p.to_raw())
                 .collect(),
-            flipped_measurement,
+            flipped_measurement: self.flipped_measurement.to_raw(),
             instruction_targets: self.instruction_targets.to_raw(),
             stack_frames: self.stack_frames.iter().map(|f| f.to_raw()).collect(),
         }
@@ -559,13 +556,6 @@ impl CircuitErrorLocation {
 
 impl From<ffi::RawCircuitErrorLocation> for CircuitErrorLocation {
     fn from(raw: ffi::RawCircuitErrorLocation) -> Self {
-        let flipped_measurement = if raw.flipped_measurement.observable.is_empty()
-            && raw.flipped_measurement.record_index == u64::MAX
-        {
-            None
-        } else {
-            Some(FlippedMeasurement::from(raw.flipped_measurement))
-        };
         Self {
             noise_tag: raw.noise_tag,
             tick_offset: raw.tick_offset,
@@ -574,7 +564,7 @@ impl From<ffi::RawCircuitErrorLocation> for CircuitErrorLocation {
                 .into_iter()
                 .map(GateTargetWithCoords::from)
                 .collect(),
-            flipped_measurement,
+            flipped_measurement: FlippedMeasurement::from(raw.flipped_measurement),
             instruction_targets: CircuitTargetsInsideInstruction::from(raw.instruction_targets),
             stack_frames: raw
                 .stack_frames
