@@ -910,7 +910,7 @@ fn test_seed_matches_official_python() -> Result<(), StimError> {
         Ok(bits)
     };
 
-    // Exact expected values obtained from `/home/tarr/stim-rs/pyref/bin/python` (same Stim HEAD).
+    // Exact expected values obtained from official python stim (same Stim HEAD).
     let expected_seed_0 = vec![
         false, true, false, false, false, true, true, false, false, true, false, true, true, false,
         true, false, false, false, true, false, true, false, true, true, false, false, true, true,

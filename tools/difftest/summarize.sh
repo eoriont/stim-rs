@@ -1,6 +1,6 @@
 #!/bin/bash
 # usage: tools/difftest/summarize.sh <out_dir>   Totals the per-job logs written by run_batch.sh.
-out=${1:-/home/tarr/stim-rs/tmp/dt_batch}
+out=${1:-dt_out}
 grep -h "^area=" "$out"/log_*.txt | awk '{
   split($1,a,"="); split($2,c,"="); split($3,g,"="); split($4,b,"=");
   cases[a[2]]+=c[2]; agree[a[2]]+=g[2]; bad[a[2]]+=b[2]; jobs[a[2]]++ }

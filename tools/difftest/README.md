@@ -23,19 +23,20 @@ or `UNKNOWN<TAB>op`. Only success vs. failure is compared for errors, not the me
 Areas: `circuit`, `analysis`, `convert`, `dem`, `algebra`, `gates`, `sim`, `sampling`.
 
 ## Running
-Python stim is a 128-bit SIMD build, so build the Rust side at width 128 (seeded samples are then
-bit-identical for any shot count). Never run cargo on the login node:
+The PyPI wheel of python stim that this was written against is a 128-bit SIMD build, so build the Rust
+side at width 128 (seeded samples are then bit-identical for any shot count). Use a python stim built
+from the same upstream commit as the `stim` submodule:
 
 ```bash
-. /home/tarr/stim-rs/env.sh
-export STIM_RS_SIMD_WIDTH=128 CARGO_TARGET_DIR=$PWD/target128 TMPDIR=/home/tarr/stim-rs/tmp
-srun -p debug --exclude=c03 -c 24 --mem 32G -t 60 cargo build --release --example difftest
-srun -p debug --exclude=c03 -c 4 --mem 8G -t 60 /home/tarr/stim-rs/pyref/bin/python \
-    tools/difftest/difftest.py --bin target128/release/examples/difftest --n 3000 --seed 1 \
-    --out /home/tarr/stim-rs/tmp/dt          # optional: --areas circuit,dem
+pip install --pre stim numpy
+STIM_RS_SIMD_WIDTH=128 CARGO_TARGET_DIR=target128 cargo build --release --example difftest
+python tools/difftest/difftest.py --bin target128/release/examples/difftest --n 3000 --seed 1 \
+    --out dt_out          # optional: --areas circuit,dem
 ```
 
-`tools/difftest/run_batch.sh <seed-from> <seed-to> <n>` runs one Slurm job per (seed, area).
+On a Slurm cluster, `tools/difftest/run_batch.sh <seed-from> <seed-to> <n>` runs one job per
+(seed, area) and `summarize.sh` totals the logs. Set `PYTHON` to the python that has stim, and
+`SBATCH_ARGS` for any site-specific options.
 Mismatches go to `<out>/mismatch_<area>_s<seed>.txt` (full args and both outputs); python crashes
 go to `<out>/pycrash_<area>_s<seed>.txt`. The exit code is nonzero if anything disagreed.
 

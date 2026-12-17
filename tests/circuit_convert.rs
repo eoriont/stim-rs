@@ -1398,13 +1398,13 @@ fn dem_diagram_exact_match_and_write_to_file() -> Result<(), StimError> {
         Err(StimError::InvalidArgument(_))
     ));
 
-    // Test Diagram::write_to_file (using project tmp dir)
-    let tmp_path = "/home/tarr/stim-rs/tmp/test_circuit_convert_matchgraph.svg";
-    let _ = std::fs::create_dir_all("/home/tarr/stim-rs/tmp");
-    svg.write_to_file(tmp_path).expect("write diagram to file");
-    let written = std::fs::read_to_string(tmp_path).expect("read diagram back");
+    // Test Diagram::write_to_file
+    let tmp_path =
+        std::env::temp_dir().join(format!("stim_rs_matchgraph_{}.svg", std::process::id()));
+    svg.write_to_file(&tmp_path).expect("write diagram to file");
+    let written = std::fs::read_to_string(&tmp_path).expect("read diagram back");
     assert_eq!(written, expected_svg);
-    let _ = std::fs::remove_file(tmp_path);
+    let _ = std::fs::remove_file(&tmp_path);
     Ok(())
 }
 

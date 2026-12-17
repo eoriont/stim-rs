@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 use std::io::Cursor;
-use std::path::PathBuf;
 use stim_rs::*;
 
 fn q(i: u32) -> GateTarget {
@@ -820,9 +819,8 @@ fn circuit_file_and_stream_io() -> Result<(), StimError> {
     Circuit::new().to_writer(&mut empty_buf)?;
     assert_eq!(String::from_utf8(empty_buf).unwrap(), "\n");
 
-    // File roundtrip in workspace-allowed tmp dir
-    let dir = PathBuf::from("/home/tarr/stim-rs/tmp");
-    std::fs::create_dir_all(&dir).unwrap();
+    // File roundtrip
+    let dir = std::env::temp_dir();
     let path = dir.join(format!("circuit_ops_test_{}.stim", std::process::id()));
     c.to_file(&path)?;
     let contents = std::fs::read_to_string(&path).unwrap();
@@ -832,7 +830,7 @@ fn circuit_file_and_stream_io() -> Result<(), StimError> {
     let _ = std::fs::remove_file(&path);
 
     // Non-existent file returns Err
-    assert!(Circuit::from_file("/home/tarr/stim-rs/tmp/does_not_exist_circuit_ops.stim").is_err());
+    assert!(Circuit::from_file(dir.join("does_not_exist_circuit_ops.stim")).is_err());
     Ok(())
 }
 
@@ -845,7 +843,7 @@ fn circuit_generated_all_code_tasks() -> Result<(), StimError> {
         after_reset_flip_probability: 0.004,
     };
 
-    // Exact metrics verified against official Python stim (pyref)
+    // Exact metrics verified against official Python stim
     let cases = [
         (
             "repetition_code:memory",

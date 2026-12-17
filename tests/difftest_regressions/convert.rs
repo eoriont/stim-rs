@@ -3,7 +3,7 @@ use stim_rs::*;
 
 #[test]
 fn diagram_type_rejects_matchgraph_html_aliases() -> Result<(), StimError> {
-    // Verified with `/home/tarr/stim-rs/pyref/bin/python`:
+    // Verified with official python stim:
     //   c = stim.Circuit("R 0\nX_ERROR(0.01) 0\nM 0\nDETECTOR(0, 0) rec[-1]")
     //   d = c.detector_error_model()
     //   c.diagram("matchgraph-html")       -> ValueError: Unrecognized diagram type: matchgraph-html

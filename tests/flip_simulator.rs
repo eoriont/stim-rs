@@ -749,7 +749,7 @@ fn batch_size_zero() -> Result<(), StimError> {
 /// Exact bit-for-bit parity against official Python `stim.FlipSimulator`.
 ///
 /// Uses `batch_size = 256` (a multiple of both 128-bit SSE2 and 256-bit AVX2 SIMD widths) for
-/// circuit sampling so seeded outputs agree bit-for-bit with `pyref` (`_stim_sse2`, W=128) as
+/// circuit sampling so seeded outputs agree bit-for-bit with the PyPI wheel (`_stim_sse2`, W=128) as
 /// well as `STIM_RS_SIMD_WIDTH=256` (`W=256`).
 #[test]
 fn seeded_exact_parity_with_python_stim() -> Result<(), StimError> {
