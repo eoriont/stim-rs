@@ -9,12 +9,12 @@ Stim revision (`ffe0d04`, version `1.17.dev1793079540`).
 
 ### Environment
 
-- **Host / CPU**: Slurm node `c05`, AMD EPYC 9654 96-Core Processor (x86_64, SSE2/AVX2/AVX-512),
+- **Host / CPU**: AMD EPYC 9654 96-Core Processor (x86_64, SSE2/AVX2/AVX-512),
   single allocation (`-c 16 --mem 32G`) running Python, Rust `W=128`, and Rust `W=256` back-to-back.
 - **Rust (`stim-rs`)**: `--bench` (release profile, `-O3 -DNDEBUG`), compiled with GCC `11.4.0`:
   - `STIM_RS_SIMD_WIDTH=128` (128-bit SSE2, apples-to-apples with Python `_stim_sse2`, bit-identical seeded outputs)
   - `STIM_RS_SIMD_WIDTH=256` (256-bit AVX2, matching native host width)
-- **Python (`pyref`)**: `/home/tarr/stim-rs/pyref/bin/python`, `stim._stim_sse2` (128-bit SSE2 prebuilt wheel compiled with GCC `14.2.1`).
+- **Python**: `stim._stim_sse2` (128-bit SSE2 prebuilt wheel compiled with GCC `14.2.1`).
 
 ### Circuit & Workloads
 
@@ -88,13 +88,10 @@ At equal `W=128`, measurement and detection sampling are still 12-37% slower tha
 ### Reproducing the surface-code benchmark
 
 ```bash
-. /home/tarr/stim-rs/env.sh
-srun -Q -p debug --exclude=c00,c01,c03,c04 -c 16 --mem 32G -t 30 --chdir /home/tarr/stim-rs/wt/release bash -lc '
-set -e
-/home/tarr/stim-rs/pyref/bin/python benches/surface_code_bench.py
-STIM_RS_SIMD_WIDTH=128 CARGO_TARGET_DIR=$PWD/target128 cargo bench --bench surface_code_bench
+pip install --pre stim numpy
+python benches/surface_code_bench.py
+STIM_RS_SIMD_WIDTH=128 cargo bench --bench surface_code_bench
 STIM_RS_SIMD_WIDTH=256 cargo bench --bench surface_code_bench
-'
 ```
 
 ---
@@ -107,9 +104,9 @@ same compute node.
 
 ### Environment
 
-- **Host / CPU**: `c04`, AMD EPYC 9654 96-Core Processor (x86_64, AVX2/AVX-512 capable)
+- **Host / CPU**: AMD EPYC 9654 96-Core Processor (x86_64, AVX2/AVX-512 capable)
 - **Rust (`stim-rs`)**: `--release`, `STIM_RS_SIMD_WIDTH=256` (AVX2 256-bit SIMD words)
-- **Python (`pyref`)**: `/home/tarr/stim-rs/pyref/bin/python`, `stim._stim_sse2` (128-bit SSE2 build;
+- **Python**: `stim._stim_sse2` (128-bit SSE2 build;
   this venv ships `_stim_sse2` and `_stim_polyfill`, without `_stim_avx2`)
 
 ### Workloads
@@ -146,7 +143,7 @@ seeded simulations with `batch_size` a multiple of 256 (such as `examples/flip_s
 ### Observations
 
 - **Surface code simulation**: `stim-rs` writes transposed bit-packed tables directly into a Rust
-  `Vec<u8>` buffer via Stim's `inplace_transpose_64x64`, and benefits from 256-bit AVX2 vs `pyref`'s
+  `Vec<u8>` buffer via Stim's `inplace_transpose_64x64`, and benefits from 256-bit AVX2 vs the wheel's
   128-bit SSE2 build (~1.19× faster raw, ~1.93× faster when counting flips directly on packed bytes
   instead of calling `np.unpackbits`).
 - **Bernoulli sampling**: Both bindings call `stim::biased_randomize_bits` directly on a caller

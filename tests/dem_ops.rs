@@ -1199,7 +1199,7 @@ fn dem_sampler_sample_write_and_replay_files() -> Result<(), StimError> {
 
 #[test]
 fn dem_sampler_seeded_matches_official_python_stim() -> Result<(), StimError> {
-    // Expected values generated from official Python stim (/home/tarr/stim-rs/pyref/bin/python,
+    // Expected values generated from official Python stim (,
     // stim 1.17.dev1793079540, matching upstream HEAD ffe0d04).
     // Shot counts are multiples of 256 so padded SIMD stripe counts match across 64/128/256-bit SIMD.
     let dem = DetectorErrorModel::from_text(

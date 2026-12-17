@@ -1,6 +1,6 @@
 //! Regression tests for bugs found by differential testing against python stim
 //! (`tools/difftest`). Every expected value below was produced by the official python stim
-//! (`/home/tarr/stim-rs/pyref/bin/python`, stim 1.17.dev1793079540); the python call is cited
+//! (stim 1.17.dev1793079540); the python call is cited
 //! next to each value.
 
 use stim_rs::*;

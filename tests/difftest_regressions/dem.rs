@@ -3,7 +3,7 @@ use stim_rs::*;
 
 #[test]
 fn dem_sampler_zero_shots_advances_rng_like_python_stim() -> Result<(), StimError> {
-    // Expected values generated from official Python stim (/home/tarr/stim-rs/pyref/bin/python):
+    // Expected values generated from official Python stim ():
     //   dem = stim.DetectorErrorModel("error(0.125) D0\nerror(0.25) D0 D1 L0\nerror(0.01) D1 D2 L1\n")
     //   s = dem.compile_sampler(seed=42)
     //   d0, o0, e0 = s.sample(0, bit_packed=True, return_errors=True)
