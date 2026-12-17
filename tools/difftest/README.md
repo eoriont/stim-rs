@@ -44,5 +44,5 @@ Result kinds: `match`, `both_err`, `skip` (python has undefined behavior on this
 `pybug` (a bug in the python half of the harness).
 
 ## Intended differences (not compared)
-See the "Intended differences" section of each area module's docstring, and the summary in
-`INTENDED.md`.
+Listed in `INTENDED.md`, with the reason for each (python crashes or undefined behavior where
+stim-rs returns a clean error, and deliberate Rust API choices such as Rust-style `Debug`).

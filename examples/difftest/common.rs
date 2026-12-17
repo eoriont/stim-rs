@@ -89,7 +89,7 @@ pub fn unesc(s: &str) -> String {
 
 // ---- argument parsing helpers (python sends `str(x)` of ints/floats/bools) ----
 
-pub fn arg<'a>(a: &'a [String], i: usize) -> Result<&'a str, Box<dyn Error>> {
+pub fn arg(a: &[String], i: usize) -> Result<&str, Box<dyn Error>> {
     a.get(i)
         .map(|s| s.as_str())
         .ok_or_else(|| format!("missing arg {i}").into())
