@@ -73,3 +73,49 @@ fn slice_diagrams_with_no_remaining_ticks_error_instead_of_crashing() {
         assert!(one_tick.diagram(ty, opts(DiagramTick::from(3))).is_ok());
     }
 }
+
+/// The out-of-bounds read described above is also reached by diagrams and error explanations, which
+/// printed uninitialized memory such as `3.21143e-322` as a coordinate. Error analysis only uses the
+/// coordinates in failure messages, so it must keep working.
+#[test]
+fn unsafe_repeated_qubit_coords_are_rejected_by_diagrams_and_explanations() {
+    let text = "REPEAT 2 {\nQUBIT_COORDS(1,2) 0\nQUBIT_COORDS(3) 0\nTICK\n}\nR 0\nX_ERROR(0.1) 0\nM 0\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-1]";
+    let c = Circuit::from_text(text).unwrap();
+    for t in [
+        DiagramType::TimesliceSvg,
+        DiagramType::DetsliceSvg,
+        DiagramType::DetsliceText,
+        DiagramType::DetsliceWithOpsSvg,
+        DiagramType::Timeline3d,
+        DiagramType::Timeline3dHtml,
+    ] {
+        assert!(c.diagram(t, DiagramOptions::default()).is_err(), "{t:?}");
+    }
+    assert!(c
+        .diagram(DiagramType::TimelineSvg, DiagramOptions::default())
+        .is_ok());
+    assert!(c
+        .diagram(DiagramType::MatchgraphSvg, DiagramOptions::default())
+        .is_ok());
+    assert!(c.explain_detector_error_model_errors(None, false).is_err());
+
+    // python: str(stim.Circuit(text).detector_error_model())
+    let dem = c
+        .detector_error_model_with(DetectorErrorModelOptions::default())
+        .unwrap();
+    assert_eq!(
+        dem.to_string(),
+        "repeat 2 {\n\n}\nerror(0.1000000000000000056) D0 L0"
+    );
+
+    // A circuit that fails analysis builds its message from the coordinates.
+    let bad = Circuit::from_text(&text.replace("R 0\n", "RX 0\n")).unwrap();
+    assert!(DetectorErrorModel::from_circuit(&bad, DemOptions::default()).is_err());
+
+    // Ordinary coordinates in repeat blocks are unaffected.
+    let ok =
+        Circuit::from_text("REPEAT 2 {\nQUBIT_COORDS(1,2) 0\nSHIFT_COORDS(1)\nTICK\n}").unwrap();
+    assert!(ok
+        .diagram(DiagramType::TimesliceSvg, DiagramOptions::default())
+        .is_ok());
+}

@@ -4,7 +4,7 @@ import math
 import stim
 
 import gen
-from common import L, b, ints
+from common import L, b, ints, no_coord_ub
 
 
 def fmt_flow(fl):
@@ -135,6 +135,7 @@ def _to_crumble_url(circ_text, skip_detectors, marks_spec):
 
 def _to_crumble_url_sge(circ_text, skip_detectors, mark_idx, canonicalize):
     c = stim.Circuit(circ_text)
+    no_coord_ub(str(c))
     errs = c.shortest_graphlike_error(canonicalize_circuit_errors=(canonicalize == "True"))
     return c.to_crumble_url(
         skip_detectors=(skip_detectors == "True"),
@@ -188,6 +189,8 @@ def _circuit_diagram(circ_text, dtype, tick_spec, rows_spec, filter_spec):
     tick = parse_tick(tick_spec)
     rows = None if rows_spec == "None" else int(rows_spec)
     fc = parse_filter_coords(filter_spec)
+    if dtype not in ("timeline-text", "timeline", "timeline-svg", "timeline-html", "timeline-svg-html"):
+        no_coord_ub(str(c))
     return str(c.diagram(dtype, tick=tick, rows=rows, filter_coords=fc))
 
 

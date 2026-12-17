@@ -104,5 +104,15 @@ void check_sparse_pauli_text(const char *data, size_t size);
 /// Throws if `depth` exceeds `MAX_NESTING`.
 void check_circuit_depth(size_t depth, const char *what);
 
+/// Returns true if `stim::Circuit::get_final_qubit_coords` would read out of bounds. That happens when
+/// QUBIT_COORDS instructions inside a REPEAT block give one qubit more coordinates in total than the
+/// coordinate shift vector has entries (e.g. by listing the same qubit twice).
+bool has_unsafe_qubit_coords(const stim::Circuit &circuit);
+/// Throws if `has_unsafe_qubit_coords`. For operations whose result includes qubit coordinates.
+void check_qubit_coords(const stim::Circuit &circuit);
+/// For error analysis, where qubit coordinates only decorate failure messages: returns `circuit`, or
+/// when its coordinates are unsafe, a copy stored in `storage` with the coordinates blanked.
+const stim::Circuit &with_safe_qubit_coords(const stim::Circuit &circuit, stim::Circuit &storage);
+
 }  // namespace guard
 }  // namespace stimrs

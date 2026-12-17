@@ -3,7 +3,7 @@ SAT problems, explain_detector_error_model_errors, detecting_regions, matched_er
 import stim
 
 import gen
-from common import L, b, fl
+from common import L, b, fl, no_coord_ub
 
 # ---- target / matched_error parsing & canonical formatting ----
 
@@ -196,6 +196,7 @@ def _dem(t, decomp, flat, gauge, approx_s, ignore_df, block_rem):
 
 def _shortest_graphlike(t, ignore_ungraphlike, canon):
     c = stim.Circuit(t)
+    no_coord_ub(str(c))
     res = c.shortest_graphlike_error(
         ignore_ungraphlike_errors=ignore_ungraphlike == "True",
         canonicalize_circuit_errors=canon == "True",
@@ -205,6 +206,7 @@ def _shortest_graphlike(t, ignore_ungraphlike, canon):
 
 def _search_logical(t, max_det, max_deg, dont_inc, canon):
     c = stim.Circuit(t)
+    no_coord_ub(str(c))
     res = c.search_for_undetectable_logical_errors(
         dont_explore_detection_event_sets_with_size_above=int(max_det),
         dont_explore_edges_with_degree_above=int(max_deg),
@@ -225,6 +227,7 @@ def _likeliest_sat(t, q, fmt):
 def _explain_errors(t, dem_s, reduce_one):
     c = stim.Circuit(t)
     dem_filter = None if dem_s == "None" else stim.DetectorErrorModel(dem_s)
+    no_coord_ub(str(c))
     res = c.explain_detector_error_model_errors(
         dem_filter=dem_filter,
         reduce_to_one_representative_error=reduce_one == "True",

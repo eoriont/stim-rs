@@ -11,6 +11,11 @@ These are deliberately not compared (not generated, or the python side raises `S
 - `get_final_qubit_coordinates` with a `QUBIT_COORDS` in a `REPEAT` that has more coordinates than
   the coordinate-shift vector: upstream reads out of bounds (python returns heap garbage); stim-rs
   treats the missing shift as 0 (skipped). Fixed in stim-rs; see tests/difftest_regressions.rs.
+  Slice, 3d and detector diagrams, `explain_detector_error_model_errors`, `shortest_graphlike_error`
+  and `search_for_undetectable_logical_errors` hit the same read; there stim-rs errors (skipped).
+- `timeline-*` diagrams of a circuit with detectors or observables but no qubits: python segfaults;
+  stim-rs errors. It also errors when a `tick` range would have left every such annotation undrawn
+  but starts within the circuit, where python gives an empty picture.
 - `timeslice-*` / `detslice-with-ops-*` diagrams whose tick range leaves no slices (rows unset):
   python dies with SIGFPE; stim-rs errors (fixed; `pycrash`, still checked).
 - `CompiledDemSampler.sample(0)` then `sample_write(n>0)`: python loops forever; stim-rs works.

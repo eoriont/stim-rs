@@ -366,7 +366,10 @@ rust::String circuit_convert_circuit_diagram(
         out << stim_draw_internal::DiagramTimelineAsciiDrawer::make_diagram(circuit.circuit);
         return rust::String(out.str());
     } else if (type == "timeline-svg" || type == "timeline" || type == "timeline-svg-html" || type == "timeline-html") {
-        check_timeline_has_a_qubit(circuit.circuit);
+        // Nothing at all is drawn when the range starts past the last tick.
+        if (tick_min <= circuit.circuit.count_ticks()) {
+            check_timeline_has_a_qubit(circuit.circuit);
+        }
         std::stringstream out;
         stim_draw_internal::DiagramTimelineSvgDrawer::make_diagram_write_to(
             circuit.circuit,
@@ -384,6 +387,7 @@ rust::String circuit_convert_circuit_diagram(
         type == "timeslice-svg-html" || type == "time-slice-html" || type == "time-slice-svg-html" ||
         type == "timeslice" || type == "time-slice") {
         check_slice_diagram_ticks(circuit.circuit, tick_min, num_ticks, num_rows);
+        guard::check_qubit_coords(circuit.circuit);
         std::stringstream out;
         stim_draw_internal::DiagramTimelineSvgDrawer::make_diagram_write_to(
             circuit.circuit,
@@ -400,6 +404,7 @@ rust::String circuit_convert_circuit_diagram(
     } else if (
         type == "detslice-svg" || type == "detslice" || type == "detslice-html" || type == "detslice-svg-html" ||
         type == "detector-slice-svg" || type == "detector-slice") {
+        guard::check_qubit_coords(circuit.circuit);
         std::stringstream out;
         stim_draw_internal::DetectorSliceSet::from_circuit_ticks(circuit.circuit, tick_min, num_ticks, filter_coords)
             .write_svg_diagram_to(out, num_rows);
@@ -411,6 +416,7 @@ rust::String circuit_convert_circuit_diagram(
         type == "detslice-with-ops" || type == "detslice-with-ops-svg" || type == "detslice-with-ops-html" ||
         type == "detslice-with-ops-svg-html" || type == "time+detector-slice-svg") {
         check_slice_diagram_ticks(circuit.circuit, tick_min, num_ticks, num_rows);
+        guard::check_qubit_coords(circuit.circuit);
         std::stringstream out;
         stim_draw_internal::DiagramTimelineSvgDrawer::make_diagram_write_to(
             circuit.circuit,
@@ -425,6 +431,7 @@ rust::String circuit_convert_circuit_diagram(
         }
         return rust::String(out.str());
     } else if (type == "timeline-3d") {
+        guard::check_qubit_coords(circuit.circuit);
         std::stringstream out;
         stim_draw_internal::DiagramTimeline3DDrawer::circuit_to_basic_3d_diagram(circuit.circuit)
             .to_gltf_scene()
@@ -432,6 +439,7 @@ rust::String circuit_convert_circuit_diagram(
             .write(out);
         return rust::String(out.str());
     } else if (type == "timeline-3d-html") {
+        guard::check_qubit_coords(circuit.circuit);
         std::stringstream out;
         stim_draw_internal::DiagramTimeline3DDrawer::circuit_to_basic_3d_diagram(circuit.circuit)
             .to_gltf_scene()
@@ -441,6 +449,7 @@ rust::String circuit_convert_circuit_diagram(
         stim_draw_internal::write_html_viewer_for_gltf_data(out.str(), out_html);
         return rust::String(out_html.str());
     } else if (type == "detslice-text" || type == "detector-slice-text") {
+        guard::check_qubit_coords(circuit.circuit);
         std::stringstream out;
         stim_draw_internal::DetectorSliceSet::from_circuit_ticks(circuit.circuit, tick_min, num_ticks, filter_coords)
             .write_text_diagram_to(out);
@@ -453,11 +462,13 @@ rust::String circuit_convert_circuit_diagram(
         type == "match-graph-svg" || type == "matchgraph-svg" || type == "matchgraph-svg-html" ||
         type == "match-graph-svg-html" || type == "match-graph-3d" || type == "matchgraph-3d" ||
         type == "match-graph-3d-html" || type == "matchgraph-3d-html") {
+        stim::Circuit storage;
+        const stim::Circuit &safe = guard::with_safe_qubit_coords(circuit.circuit, storage);
         stim::DetectorErrorModel dem;
         try {
-            dem = stim::ErrorAnalyzer::circuit_to_detector_error_model(circuit.circuit, true, true, false, 1, false, false);
+            dem = stim::ErrorAnalyzer::circuit_to_detector_error_model(safe, true, true, false, 1, false, false);
         } catch (const std::invalid_argument &) {
-            dem = stim::ErrorAnalyzer::circuit_to_detector_error_model(circuit.circuit, false, true, false, 1, false, false);
+            dem = stim::ErrorAnalyzer::circuit_to_detector_error_model(safe, false, true, false, 1, false, false);
         }
         return rust::String(render_dem_diagram(dem, type));
     } else {

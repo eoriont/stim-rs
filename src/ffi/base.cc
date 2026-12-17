@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
+#include <map>
 #include <random>
 #include <stdexcept>
 #include <utility>
@@ -212,7 +213,8 @@ DetectorErrorModelFlat circuit_detector_error_model(const CircuitHandle &circuit
         options.decompose_errors = decompose_errors;
         options.flatten_loops = true;
         guard::check_observable_indices(circuit.circuit);
-        auto dem = stim::circuit_to_dem(circuit.circuit, options);
+        stim::Circuit storage;
+        auto dem = stim::circuit_to_dem(guard::with_safe_qubit_coords(circuit.circuit, storage), options);
         DetectorErrorModelFlat out;
         out.num_detectors = dem.count_detectors();
         out.num_observables = dem.count_observables();
@@ -273,7 +275,8 @@ std::unique_ptr<DetectorErrorModelHandle> detector_error_model_from_circuit(
         stim::DemOptions options;
         options.decompose_errors = decompose_errors;
         guard::check_observable_indices(circuit.circuit);
-        auto dem = stim::circuit_to_dem(circuit.circuit, options);
+        stim::Circuit storage;
+        auto dem = stim::circuit_to_dem(guard::with_safe_qubit_coords(circuit.circuit, storage), options);
         return std::make_unique<DetectorErrorModelHandle>(std::move(dem));
     });
 }
@@ -759,6 +762,88 @@ void check_observable_indices(const stim::Circuit &circuit) {
     if (circuit.count_observables() > (uint64_t{1} << 31)) {
         throw std::invalid_argument("Observable indices of 2^31 or more aren't supported by this operation.");
     }
+}
+
+// Follows the control flow of upstream's `get_final_qubit_coords_helper`, looking for the case where
+// it indexes `gain_per_iteration` (as long as the shift vector) by a longer list of coordinates.
+static bool scan_qubit_coords(
+    const stim::Circuit &circuit,
+    uint64_t repetitions,
+    std::vector<double> &shift,
+    std::map<uint64_t, size_t> &out_num_coords) {
+    auto initial_shift = shift;
+    std::map<uint64_t, size_t> num_coords;
+    for (const auto &op : circuit.operations) {
+        if (op.gate_type == stim::GateType::REPEAT) {
+            if (scan_qubit_coords(op.repeat_block_body(circuit), op.repeat_block_rep_count(), shift, num_coords)) {
+                return true;
+            }
+        } else if (op.gate_type == stim::GateType::SHIFT_COORDS) {
+            stim::vec_pad_add_mul(shift, op.args);
+        } else if (op.gate_type == stim::GateType::QUBIT_COORDS) {
+            if (shift.size() < op.args.size()) {
+                shift.resize(op.args.size());
+            }
+            for (const auto &t : op.targets) {
+                if (t.is_qubit_target()) {
+                    num_coords[t.qubit_value()] += op.args.size();
+                }
+            }
+        }
+    }
+    if (repetitions > 1 && shift != initial_shift) {
+        for (const auto &kv : num_coords) {
+            if (kv.second > shift.size()) {
+                return true;
+            }
+        }
+        auto gain = shift;
+        for (size_t k = 0; k < initial_shift.size(); k++) {
+            gain[k] -= initial_shift[k];
+        }
+        stim::vec_pad_add_mul(shift, gain, repetitions - 1);
+    }
+    for (const auto &kv : num_coords) {
+        out_num_coords[kv.first] = kv.second;
+    }
+    return false;
+}
+
+bool has_unsafe_qubit_coords(const stim::Circuit &circuit) {
+    if (circuit.blocks.empty()) {
+        return false;
+    }
+    std::vector<double> shift;
+    std::map<uint64_t, size_t> num_coords;
+    return scan_qubit_coords(circuit, 1, shift, num_coords);
+}
+
+void check_qubit_coords(const stim::Circuit &circuit) {
+    if (has_unsafe_qubit_coords(circuit)) {
+        throw std::invalid_argument(
+            "A qubit is given coordinates more than once inside a REPEAT block, and has more coordinates in total "
+            "than the block's coordinate shift. This operation doesn't support that.");
+    }
+}
+
+static void blank_qubit_coords(stim::Circuit &circuit) {
+    for (auto &op : circuit.operations) {
+        if (op.gate_type == stim::GateType::QUBIT_COORDS) {
+            op.args = {};
+        }
+    }
+    for (auto &block : circuit.blocks) {
+        blank_qubit_coords(block);
+    }
+}
+
+const stim::Circuit &with_safe_qubit_coords(const stim::Circuit &circuit, stim::Circuit &storage) {
+    if (!has_unsafe_qubit_coords(circuit)) {
+        return circuit;
+    }
+    storage = circuit;
+    blank_qubit_coords(storage);
+    return storage;
 }
 
 void check_circuit_depth(size_t depth, const char *what) {

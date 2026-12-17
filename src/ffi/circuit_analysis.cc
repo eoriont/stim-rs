@@ -281,8 +281,9 @@ std::unique_ptr<DetectorErrorModelHandle> circuit_analysis_detector_error_model(
     bool ignore_decomposition_failures,
     bool block_decomposition_from_introducing_remnant_edges) {
     guard::check_observable_indices(circuit.circuit);
+    stim::Circuit storage;
     auto dem = stim::ErrorAnalyzer::circuit_to_detector_error_model(
-        circuit.circuit,
+        guard::with_safe_qubit_coords(circuit.circuit, storage),
         decompose_errors,
         !flatten_loops,
         allow_gauge_detectors,
@@ -296,6 +297,7 @@ rust::Vec<RawExplainedError> circuit_analysis_explain_errors(
     const CircuitHandle &circuit,
     bool reduce_to_one_representative_error) {
     guard::check_observable_indices(circuit.circuit);
+    guard::check_qubit_coords(circuit.circuit);
     auto explained = stim::ErrorMatcher::explain_errors_from_circuit(
         circuit.circuit, nullptr, reduce_to_one_representative_error);
     return to_raw_explained_errors(explained);
@@ -306,6 +308,7 @@ rust::Vec<RawExplainedError> circuit_analysis_explain_errors_filtered(
     const DetectorErrorModelHandle &dem_filter,
     bool reduce_to_one_representative_error) {
     guard::check_observable_indices(circuit.circuit);
+    guard::check_qubit_coords(circuit.circuit);
     auto explained = stim::ErrorMatcher::explain_errors_from_circuit(
         circuit.circuit, &dem_filter.dem, reduce_to_one_representative_error);
     return to_raw_explained_errors(explained);
@@ -316,10 +319,12 @@ rust::Vec<RawExplainedError> circuit_analysis_shortest_graphlike_error(
     bool ignore_ungraphlike_errors,
     bool canonicalize_circuit_errors) {
     guard::check_observable_indices(circuit.circuit);
+    stim::Circuit storage;
     stim::DetectorErrorModel dem = stim::ErrorAnalyzer::circuit_to_detector_error_model(
-        circuit.circuit, !ignore_ungraphlike_errors, true, false, 1, false, false);
+        guard::with_safe_qubit_coords(circuit.circuit, storage), !ignore_ungraphlike_errors, true, false, 1, false, false);
     stim::DetectorErrorModel filter =
         stim::shortest_graphlike_undetectable_logical_error(dem, ignore_ungraphlike_errors);
+    guard::check_qubit_coords(circuit.circuit);
     auto explained = stim::ErrorMatcher::explain_errors_from_circuit(
         circuit.circuit, &filter, canonicalize_circuit_errors);
     return to_raw_explained_errors(explained);
@@ -332,13 +337,15 @@ rust::Vec<RawExplainedError> circuit_analysis_search_undetectable_logical_errors
     bool dont_explore_edges_increasing_symptom_degree,
     bool canonicalize_circuit_errors) {
     guard::check_observable_indices(circuit.circuit);
+    stim::Circuit storage;
     stim::DetectorErrorModel dem = stim::ErrorAnalyzer::circuit_to_detector_error_model(
-        circuit.circuit, false, true, false, 1, false, false);
+        guard::with_safe_qubit_coords(circuit.circuit, storage), false, true, false, 1, false, false);
     stim::DetectorErrorModel filter = stim::find_undetectable_logical_error(
         dem,
         dont_explore_detection_event_sets_with_size_above,
         dont_explore_edges_with_degree_above,
         dont_explore_edges_increasing_symptom_degree);
+    guard::check_qubit_coords(circuit.circuit);
     auto explained = stim::ErrorMatcher::explain_errors_from_circuit(
         circuit.circuit, &filter, canonicalize_circuit_errors);
     return to_raw_explained_errors(explained);
@@ -348,8 +355,9 @@ rust::String circuit_analysis_shortest_error_sat_problem(
     const CircuitHandle &circuit,
     rust::Str format) {
     guard::check_observable_indices(circuit.circuit);
+    stim::Circuit storage;
     stim::DetectorErrorModel dem = stim::ErrorAnalyzer::circuit_to_detector_error_model(
-        circuit.circuit, false, true, false, 1, false, false);
+        guard::with_safe_qubit_coords(circuit.circuit, storage), false, true, false, 1, false, false);
     std::string_view fmt(format.data(), format.size());
     return rust::String::lossy(stim::shortest_error_sat_problem(dem, fmt));
 }
@@ -359,8 +367,9 @@ rust::String circuit_analysis_likeliest_error_sat_problem(
     int32_t quantization,
     rust::Str format) {
     guard::check_observable_indices(circuit.circuit);
+    stim::Circuit storage;
     stim::DetectorErrorModel dem = stim::ErrorAnalyzer::circuit_to_detector_error_model(
-        circuit.circuit, false, true, false, 1, false, false);
+        guard::with_safe_qubit_coords(circuit.circuit, storage), false, true, false, 1, false, false);
     std::string_view fmt(format.data(), format.size());
     return rust::String::lossy(stim::likeliest_error_sat_problem(dem, static_cast<int>(quantization), fmt));
 }

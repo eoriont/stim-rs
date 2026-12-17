@@ -12,6 +12,7 @@ produce byte-identical strings whenever they agree.
     coords(d) -> "{k:[f,..],...}"            (dict int -> list of floats, sorted by key)
 """
 import struct
+import stim
 
 
 class SkipCase(Exception):
@@ -91,3 +92,37 @@ def unesc(s):
             out.append(ch)
             i += 1
     return "".join(out)
+
+
+def no_coord_ub(t):
+    """Mirrors upstream get_final_qubit_coords_helper and skips inputs where upstream reads past the
+    end of `gain_per_iteration` (undefined behavior; python returns heap garbage)."""
+    c = stim.Circuit(t)
+
+    def helper(circ, reps, shift, out):
+        initial = list(shift)
+        new = {}
+        for inst in circ:
+            if isinstance(inst, stim.CircuitRepeatBlock):
+                helper(inst.body_copy(), inst.repeat_count, shift, new)
+            elif inst.name == "SHIFT_COORDS":
+                a = inst.gate_args_copy()
+                while len(shift) < len(a):
+                    shift.append(0)
+                for k, v in enumerate(a):
+                    shift[k] += v
+            elif inst.name == "QUBIT_COORDS":
+                a = inst.gate_args_copy()
+                while len(shift) < len(a):
+                    shift.append(0)
+                for tg in inst.targets_copy():
+                    if tg.is_qubit_target:
+                        new.setdefault(tg.value, []).extend(a)
+        if reps > 1 and shift != initial:
+            for v in new.values():
+                if len(v) > len(shift):
+                    raise SkipCase("python get_final_qubit_coordinates reads out of bounds")
+        out.update(new)
+
+    helper(c, 1, [], {})
+    return c
