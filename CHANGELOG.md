@@ -13,9 +13,17 @@ All notable changes to `stim-rs` are documented in this file.
 - **Panics**: `DemTarget::{relative_detector, observable, shift}` panic on ids that Stim can't represent. `0.1.0` didn't check. Use `relative_detector_id`, `logical_observable_id` and `checked_shift` for a `Result`.
 - **DEM error handling**: Invalid arguments passed to `DetectorErrorModel` append methods now return `Err(StimError)` instead of aborting the process.
 
+### Fixed after the 2026-12-21 review
+
+- Calls that crashed on circuits with hostile sizes now return an error: `count_determined_measurements`, `has_flow` / `has_all_flows` (signed), `reference_detector_and_observable_signs`, `flow_generators`, `solve_flow_measurements`, `missing_detectors`, `CompiledDetectorSampler::sample_write` and `convert_file`.
+- `missing_detectors` rejects a zero lookback (`rec[-0]`), which upstream reads and writes one bit out of bounds.
+- `convert_file` returns an error when an output path names the same file as an input, instead of emptying the input.
+- Added `tests/hostile_sizes.rs`, which calls the circuit entry points with hostile sizes.
+- The four tests that compare seeded output with the Python wheel run on Linux with GCC's standard library only.
+
 ### Added
 
-- **Full Python API parity** (435 of 438 symbols from `stim/doc/stim.pyi` mapped; the remaining 3 are deprecated or Python-only syntax):
+- **Python API coverage by name** (435 of 438 symbols from `stim/doc/stim.pyi` mapped; the remaining 3 are deprecated or Python-only syntax):
   - **Pauli and flow algebra**: `PauliString`, `PauliStringIterator`, `PauliSign`, `Flow`, `BitTable`.
   - **Stabilizer tableaus**: `Tableau`, `TableauIterator`, `TableauNumpy`, `TableauNumpyBitPacked`, including circuit/stabilizer/unitary/state-vector conversions and synthesis.
   - **Gates and targets**: `GateData`, `gate_data()`, `GateTarget`, `CliffordString`, and `target_*` helper constructors (`target_x`, `target_y`, `target_z`, `target_inv`, `target_rec`, `target_sweep_bit`, `target_pauli`, `target_combiner`, `target_combined_paulis`).

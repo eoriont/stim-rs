@@ -1198,6 +1198,12 @@ fn dem_sampler_sample_write_and_replay_files() -> Result<(), StimError> {
 }
 
 #[test]
+// The expected bits come from the Linux wheel. Stim draws noise through the C++ standard library's
+// random distributions, whose output differs between implementations (libstdc++, libc++, MSVC).
+#[cfg_attr(
+    not(all(target_os = "linux", target_env = "gnu")),
+    ignore = "seeded output depends on the C++ standard library"
+)]
 fn dem_sampler_seeded_matches_official_python_stim() -> Result<(), StimError> {
     // Expected values generated from official Python stim (,
     // stim 1.17.dev1793079540, matching upstream HEAD ffe0d04).

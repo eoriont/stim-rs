@@ -112,3 +112,25 @@ pub(crate) fn zeroed_output(len: usize) -> Result<Vec<u8>, StimError> {
         Ok(Vec::from_raw_parts(ptr, len, len))
     }
 }
+
+/// Whether two paths name the same existing regular file, following links.
+pub(crate) fn is_same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
+    let (Ok(meta_a), Ok(meta_b)) = (std::fs::metadata(a), std::fs::metadata(b)) else {
+        return false;
+    };
+    if !meta_a.is_file() || !meta_b.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        meta_a.dev() == meta_b.dev() && meta_a.ino() == meta_b.ino()
+    }
+    #[cfg(not(unix))]
+    {
+        match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+            (Ok(pa), Ok(pb)) => pa == pb,
+            _ => false,
+        }
+    }
+}

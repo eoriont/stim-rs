@@ -150,3 +150,88 @@ fn bit_table_ignores_padding_bits() {
     assert_eq!(a, b);
     assert!(BitTable::from_packed(2, 0, vec![]).is_ok());
 }
+
+// Found by the 2026-12-21 review: calls that simulate every qubit, or allocate per detector or
+// observable, without a size check first.
+
+#[test]
+fn count_determined_measurements_on_a_huge_qubit_index() {
+    let c = circuit("M 4000000");
+    assert!(c.count_determined_measurements(false).is_err());
+    assert!(c.count_determined_measurements(true).is_err());
+}
+
+#[test]
+fn has_flow_on_a_huge_qubit_index() {
+    let c = circuit("M 4000000");
+    let flow = Flow::from_text("1 -> 1").unwrap();
+    assert!(c.has_flow(&flow, false).is_err());
+    assert!(c.has_all_flows(&[flow], false).is_err());
+}
+
+#[test]
+fn has_flow_with_a_wide_flow_on_a_small_circuit() {
+    let c = circuit("M 0");
+    let flow = Flow::from_text("Z4000000 -> Z4000000").unwrap();
+    assert!(c.has_flow(&flow, false).is_err());
+    assert!(c.has_all_flows(&[flow], false).is_err());
+}
+
+#[test]
+fn reference_signs_with_a_huge_observable_index() {
+    let c = circuit("M 0\nOBSERVABLE_INCLUDE(10000000000000000) rec[-1]");
+    assert!(c.reference_detector_and_observable_signs().is_err());
+    assert!(c
+        .reference_detector_and_observable_signs_bit_packed()
+        .is_err());
+}
+
+#[test]
+fn missing_detectors_with_a_zero_lookback() {
+    // 64 measurements, so that one bit past the row is outside the allocation.
+    let targets: Vec<String> = (0..64).map(|q| q.to_string()).collect();
+    let text = format!("M {}\nDETECTOR rec[-0]", targets.join(" "));
+    if let Ok(c) = Circuit::from_text(&text) {
+        assert!(c.missing_detectors(true).is_err());
+        assert!(c.missing_detectors(false).is_err());
+    }
+}
+
+#[test]
+fn detector_sample_write_with_a_huge_observable_index() {
+    let c = circuit("M 0\nOBSERVABLE_INCLUDE(10000000000000000) rec[-1]");
+    let path = std::env::temp_dir().join(format!("stim_rs_reg_dsw_{}.b8", std::process::id()));
+    let result = c
+        .compile_detector_sampler(Some(0))
+        .and_then(|mut s| s.sample_write(1, &path, DetectorSampleWriteOptions::default()));
+    let _ = std::fs::remove_file(&path);
+    assert!(result.is_err());
+}
+
+#[test]
+fn m2d_convert_file_with_a_huge_observable_index() {
+    let c = circuit("M 0\nOBSERVABLE_INCLUDE(10000000000000000) rec[-1]");
+    let dir = std::env::temp_dir();
+    let m_path = dir.join(format!("stim_rs_reg_m2d_m_{}.01", std::process::id()));
+    let d_path = dir.join(format!("stim_rs_reg_m2d_d_{}.01", std::process::id()));
+    std::fs::write(&m_path, "0\n").unwrap();
+    let result = c
+        .compile_m2d_converter(true)
+        .and_then(|m| m.convert_file(&m_path, &d_path, ConvertFileOptions::default()));
+    let _ = std::fs::remove_file(&m_path);
+    let _ = std::fs::remove_file(&d_path);
+    assert!(result.is_err());
+}
+
+#[test]
+fn m2d_convert_file_onto_its_own_input() {
+    let c = circuit("X 0\nM 0\nDETECTOR rec[-1]");
+    let path = std::env::temp_dir().join(format!("stim_rs_reg_m2d_same_{}.01", std::process::id()));
+    std::fs::write(&path, "0\n1\n").unwrap();
+    let m = c.compile_m2d_converter(false).unwrap();
+    let result = m.convert_file(&path, &path, ConvertFileOptions::default());
+    let kept = std::fs::read_to_string(&path).unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert!(result.is_err());
+    assert_eq!(kept, "0\n1\n");
+}

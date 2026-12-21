@@ -9,6 +9,7 @@
 // of an error. Every bridge entry point that lets a caller choose such a size calls one of these
 // checks first, so the request fails with a C++ exception (a Rust `Err`) before Stim sees it.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
@@ -72,6 +73,18 @@ inline void check_tableau(uint64_t num_qubits, const char *what) {
     check_bytes(sat_mul(sat_mul(padded_bits(padded_n), padded_bits(padded_n)) / 8, 4), what);
 }
 
+/// Throws unless the flow generators of a circuit over `num_qubits` qubits can be stored: 2n flows,
+/// each with an input and an output Pauli string of n qubits.
+inline void check_flow_table(uint64_t num_qubits, const char *what) {
+    uint64_t per_flow = sat_add(sat_mul(padded_bits(num_qubits) / 8, 4), 128);
+    check_bytes(sat_mul(sat_mul(num_qubits, 2), per_flow), what);
+}
+
+/// Throws unless `rows` separately allocated bit vectors of `bits` bits each can be stored.
+inline void check_rows(uint64_t rows, uint64_t bits, const char *what) {
+    check_bytes(sat_mul(rows, sat_add(padded_bits(bits) / 8, 64)), what);
+}
+
 /// Throws unless a `PauliString`/`FlexPauliString` of `num_qubits` qubits can be allocated.
 inline void check_pauli(uint64_t num_qubits, const char *what) {
     check_bytes(sat_mul(padded_bits(num_qubits) / 8, 2), what);
@@ -105,6 +118,20 @@ void check_observable_indices(const stim::Circuit &circuit);
 void check_sparse_pauli_text(const char *data, size_t size);
 /// Throws if simulating a reference sample of the circuit would need an absurdly large tableau.
 void check_reference_sample(const stim::Circuit &circuit);
+/// Throws if testing signed flows would need an absurdly large tableau. The signed test simulates the
+/// circuit, widened to the widest flow, plus one ancilla. The unsigned test is sparse and needs no check.
+template <typename Flows>
+inline void check_flow_test(const stim::Circuit &circuit, const Flows &flows, bool unsigned_only) {
+    if (unsigned_only) {
+        return;
+    }
+    uint64_t n = circuit.count_qubits();
+    for (const auto &flow : flows) {
+        n = std::max<uint64_t>(n, flow.input.num_qubits);
+        n = std::max<uint64_t>(n, flow.output.num_qubits);
+    }
+    check_tableau(sat_add(n, 1), "Testing a flow over this many qubits");
+}
 /// Throws if a DETECTOR or OBSERVABLE_INCLUDE refers to a measurement before the start of the circuit.
 void check_annotation_lookbacks(const stim::Circuit &circuit);
 /// Throws if one of the first `max_records` lines of a `hits` file names a bit at or past

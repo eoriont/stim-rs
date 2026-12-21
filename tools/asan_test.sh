@@ -16,7 +16,7 @@ export CFLAGS="$san" CXXFLAGS="$san"
 link="-Clink-arg=-fsanitize=address,undefined -Clink-arg=-lasan -Clink-arg=-lubsan"
 export RUSTFLAGS="$link" RUSTDOCFLAGS="$link"
 export ASAN_OPTIONS=${ASAN_OPTIONS:-verify_asan_link_order=0:detect_leaks=1:abort_on_error=1:detect_stack_use_after_return=1}
-export UBSAN_OPTIONS=${UBSAN_OPTIONS:-print_stacktrace=1:halt_on_error=0}
+export UBSAN_OPTIONS=${UBSAN_OPTIONS:-print_stacktrace=1:halt_on_error=1}
 # The ASan runtime must be first in load order; preload it through a cargo runner
 # (cargo also uses the runner for doctests).
 cxx=${CXX:-c++}

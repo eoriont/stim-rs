@@ -225,6 +225,7 @@ rust::String circuit_convert_to_crumble_url(
 bool circuit_convert_has_flow(const CircuitHandle &circuit, const FlowHandle &flow, bool unsigned_only) {
     guard::check_observable_indices(circuit.circuit);
     std::span<const stim::Flow<W>> flows = {&flow.value, 1};
+    guard::check_flow_test(circuit.circuit, flows, unsigned_only);
     if (unsigned_only) {
         return stim::check_if_circuit_has_unsigned_stabilizer_flows<W>(circuit.circuit, flows)[0];
     }
@@ -236,6 +237,7 @@ bool circuit_convert_has_all_flows(
     const CircuitHandle &circuit, const CircuitConvertFlowVec &flows, bool unsigned_only) {
     guard::check_observable_indices(circuit.circuit);
     std::span<const stim::Flow<W>> span = flows.items;
+    guard::check_flow_test(circuit.circuit, span, unsigned_only);
     std::vector<bool> results;
     if (unsigned_only) {
         results = stim::check_if_circuit_has_unsigned_stabilizer_flows<W>(circuit.circuit, span);
@@ -253,6 +255,7 @@ bool circuit_convert_has_all_flows(
 
 std::unique_ptr<CircuitConvertFlowVec> circuit_convert_flow_generators(const CircuitHandle &circuit) {
     guard::check_observable_indices(circuit.circuit);
+    guard::check_flow_table(circuit.circuit.count_qubits(), "The flow generators of this many qubits");
     auto out = std::make_unique<CircuitConvertFlowVec>();
     out->items = stim::circuit_flow_generators<W>(circuit.circuit);
     return out;
@@ -275,6 +278,9 @@ static std::vector<std::optional<std::vector<int32_t>>> solve_flow_measurements_
         }
     }
 
+    uint64_t num_solver_qubits = std::max<uint64_t>(num_flow_qubits, circuit.count_qubits());
+    guard::check_flow_table(num_solver_qubits, "Solving flows over this many qubits");
+    guard::check_rows(flows.size(), guard::sat_mul(num_solver_qubits, 4), "Solving this many flows");
     auto solver = stim::CircuitFlowGeneratorSolver<W>::solver_with_circuit_generators(circuit, num_flow_qubits);
     size_t num_circuit_flows = solver.table.size();
     solver.imag_bits = stim::simd_bits<W>(num_circuit_flows + flows.size());

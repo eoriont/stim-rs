@@ -240,6 +240,9 @@ impl CompiledMeasurementsToDetectionEventsConverter {
     ///
     /// Mirrors `stim.CompiledMeasurementsToDetectionEventsConverter.convert_file`.
     ///
+    /// Returns an error if an output path names the same file as an input, because the outputs are
+    /// emptied before the inputs are read.
+    ///
     /// # Examples
     /// ```
     /// use stim_rs::*;
@@ -275,6 +278,27 @@ impl CompiledMeasurementsToDetectionEventsConverter {
             Some(p) => (true, path_to_str(p, "obs_out_filepath")?),
             None => (false, ""),
         };
+        // The outputs are opened for writing, which empties them, before the inputs are read.
+        let mut inputs = vec![(measurements_filepath.as_ref(), "measurements_filepath")];
+        if let Some(p) = options.sweep_bits_filepath.as_deref() {
+            inputs.push((p, "sweep_bits_filepath"));
+        }
+        let mut outputs = vec![(
+            detection_events_filepath.as_ref(),
+            "detection_events_filepath",
+        )];
+        if let Some(p) = options.obs_out_filepath.as_deref() {
+            outputs.push((p, "obs_out_filepath"));
+        }
+        for (input, input_name) in &inputs {
+            for (output, output_name) in &outputs {
+                if crate::util::is_same_file(input, output) {
+                    return Err(StimError::InvalidArgument(format!(
+                        "{input_name} and {output_name} are the same file; converting in place would destroy the input"
+                    )));
+                }
+            }
+        }
         ffi::sampling::sampling_m2d_convert_file(
             self.as_ref(),
             meas_path,

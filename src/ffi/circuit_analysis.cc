@@ -378,24 +378,17 @@ std::unique_ptr<CircuitHandle> circuit_analysis_missing_detectors(
     const CircuitHandle &circuit,
     bool unknown_input) {
     guard::check_observable_indices(circuit.circuit);
-    // Validate measurement record lookbacks before calling stim::missing_detectors,
-    // which indexes without bounds checking on rec_offset() + measurement_offset.
-    uint64_t measurement_offset = 0;
-    circuit.circuit.for_each_operation([&](const stim::CircuitInstruction &inst) {
-        measurement_offset += inst.count_measurement_results();
-        if (inst.gate_type == stim::GateType::DETECTOR ||
-            inst.gate_type == stim::GateType::OBSERVABLE_INCLUDE) {
-            for (const auto &t : inst.targets) {
-                if (t.is_measurement_record_target()) {
-                    int64_t offset = static_cast<int64_t>(t.rec_offset());
-                    if (offset < 0 && static_cast<uint64_t>(-offset) > measurement_offset) {
-                        throw std::invalid_argument(
-                            "Referred to a measurement result before the beginning of time.");
-                    }
-                }
-            }
-        }
-    });
+    // Upstream indexes rows by rec_offset() + measurement_offset without bounds checks, and a zero
+    // lookback ("rec[-0]") lands one bit past the row.
+    guard::check_annotation_lookbacks(circuit.circuit);
+    // One row of measurement bits per detector, per observable index up to the largest, and per flow
+    // generator (two per qubit), on top of the flow generators themselves.
+    uint64_t num_qubits = circuit.circuit.count_qubits();
+    guard::check_flow_table(num_qubits, "The flow generators of this many qubits");
+    uint64_t rows = guard::sat_add(
+        guard::sat_add(circuit.circuit.count_detectors(), circuit.circuit.count_observables()),
+        guard::sat_mul(num_qubits, 2));
+    guard::check_rows(rows, circuit.circuit.count_measurements(), "Finding the missing detectors of this circuit");
     return std::make_unique<CircuitHandle>(stim::missing_detectors(circuit.circuit, unknown_input));
 }
 

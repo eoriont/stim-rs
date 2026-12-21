@@ -130,7 +130,7 @@ Both `libstim` and the C++ shim receive the same flags so they always agree on `
 ### Reproducibility and Python parity
 
 - **Changed from `0.1.0`**: `0.2.0` combines the seed with Stim's version-specific constant before initializing the rng, as Python `stim` does. `0.1.0` used the raw integer. Seeded results therefore differ from `stim-rs` `0.1.0`.
-- **Matching Python `stim`**: seeded sampling and simulation produce bit-identical results to official Python `stim` of the same revision when built with the same SIMD width (for example, `STIM_RS_SIMD_WIDTH=128` against Python's `_stim_sse2` build, or `256` against `_stim_avx2`). Different SIMD widths use different internal bit-table padding, so seeded streams can diverge across widths.
+- **Matching Python `stim`**: seeded sampling and simulation produce bit-identical results to official Python `stim` of the same revision when built with the same SIMD width (for example, `STIM_RS_SIMD_WIDTH=128` against Python's `_stim_sse2` build, or `256` against `_stim_avx2`). Different SIMD widths use different internal bit-table padding, so seeded streams can diverge across widths. This has been checked on Linux with GCC's standard library only: Stim draws noise through the C++ standard library's random distributions, so seeded results can also differ on macOS (libc++) and from one standard library to another.
 
 ## Examples
 

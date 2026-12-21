@@ -899,6 +899,12 @@ fn test_set_state_from_stabilizers() -> Result<(), StimError> {
 }
 
 #[test]
+// The expected bits come from the Linux wheel. Stim draws noise through the C++ standard library's
+// random distributions, whose output differs between implementations (libstdc++, libc++, MSVC).
+#[cfg_attr(
+    not(all(target_os = "linux", target_env = "gnu")),
+    ignore = "seeded output depends on the C++ standard library"
+)]
 fn test_seed_matches_official_python() -> Result<(), StimError> {
     let run_h_meas = |seed: u64| -> Result<Vec<bool>, StimError> {
         let mut s = TableauSimulator::new(Some(seed));

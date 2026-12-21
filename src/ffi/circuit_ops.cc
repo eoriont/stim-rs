@@ -303,6 +303,9 @@ bool circuit_ops_approx_equals(const CircuitHandle &lhs, const CircuitHandle &rh
 
 uint64_t circuit_ops_count_determined_measurements(
     const CircuitHandle &circuit, bool unknown_input) {
+    // Upstream simulates every qubit with a tableau, twice as many for an unknown input.
+    uint64_t n = circuit.circuit.count_qubits();
+    guard::check_tableau(unknown_input ? guard::sat_mul(n, 2) : n, "Simulating this many qubits");
     return stim::count_determined_measurements<W>(circuit.circuit, unknown_input);
 }
 
@@ -414,6 +417,8 @@ CircuitOpsSignsRaw circuit_ops_reference_signs(const CircuitHandle &circuit, boo
         num_obs_u64 > std::numeric_limits<size_t>::max()) {
         throw std::overflow_error("Detector or observable count exceeds platform limits.");
     }
+    guard::check_bits(num_det_u64, "The signs of this many detectors");
+    guard::check_bits(num_obs_u64, "The signs of this many observables");
     size_t num_det = static_cast<size_t>(num_det_u64);
     size_t num_obs = static_cast<size_t>(num_obs_u64);
     stim::simd_bits<W> dets(num_det);

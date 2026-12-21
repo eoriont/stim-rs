@@ -642,6 +642,12 @@ fn consistent_data_across_detector_sampling_options() -> Result<(), StimError> {
 // ============================================================================
 
 #[test]
+// The expected bits come from the Linux wheel. Stim draws noise through the C++ standard library's
+// random distributions, whose output differs between implementations (libstdc++, libc++, MSVC).
+#[cfg_attr(
+    not(all(target_os = "linux", target_env = "gnu")),
+    ignore = "seeded output depends on the C++ standard library"
+)]
 fn seeded_sampling_matches_official_python_stim() -> Result<(), StimError> {
     // 256 qubits (0..255) and 256 shots aligns z_table padding across 64/128/256-bit SIMD widths,
     // so our W=256 build matches official Python stim (_stim_sse2, W=128) bit-for-bit!

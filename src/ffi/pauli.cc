@@ -724,6 +724,7 @@ std::unique_ptr<PauliStringHandle> pauli_test_tableau_z_output(const TableauHand
 
 bool pauli_test_circuit_has_flow(const CircuitHandle &circuit, const FlowHandle &flow, bool unsigned_flow) {
     std::vector<stim::Flow<W>> flows{flow.value};
+    guard::check_flow_test(circuit.circuit, flows, unsigned_flow);
     if (unsigned_flow) {
         return stim::check_if_circuit_has_unsigned_stabilizer_flows<W>(circuit.circuit, flows)[0];
     }

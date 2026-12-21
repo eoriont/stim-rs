@@ -605,6 +605,17 @@ void sampling_detector_sampler_sample_write(
         sampling_require_non_empty_path(obs_path_sv, "obs_out_filepath");
     }
 
+    // Upstream falls back to streaming in batches of one word when a full batch is too large, but
+    // still keeps one row per qubit and per observable (and per output bit when observables are
+    // joined to the detectors).
+    const auto &stats = sampler.circuit_stats;
+    guard::check_table(stats.num_qubits, W, "Sampling a circuit with this many qubits");
+    guard::check_table(stats.num_observables, W, "Sampling a circuit with this many observables");
+    if (prepend_observables || append_observables) {
+        guard::check_table(
+            guard::sat_add(stats.num_detectors, stats.num_observables), W,
+            "Sampling a circuit with this many detectors and observables");
+    }
     stim::RaiiFile out(path_sv, "wb");
     stim::RaiiFile obs_out(obs_path_sv, "wb");
     stim::sample_batch_detection_events_writing_results_to_disk<W>(
@@ -780,6 +791,12 @@ void sampling_m2d_convert_file(
     if (has_sweep_bits) {
         guard::check_hits_file(sweep_path_sv, format_sweep, converter.circuit_stats.num_sweep_bits, UINT64_MAX);
     }
+    // Upstream converts in batches of 1024 shots held in memory.
+    guard::check_frame_simulation(
+        converter.circuit_stats.num_qubits, converter.circuit_stats.num_measurements,
+        guard::sat_add(converter.circuit_stats.num_detectors, converter.circuit_stats.num_observables),
+        converter.circuit_stats.num_observables, 1024, "Converting measurements of this circuit");
+    guard::check_table(converter.circuit_stats.num_sweep_bits, 1024, "Converting this many sweep bits");
     stim::RaiiFile file_in(meas_path_sv, "rb");
     stim::RaiiFile obs_out(obs_path_sv, "wb");
     stim::RaiiFile sweep_in(sweep_path_sv, "rb");

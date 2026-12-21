@@ -752,6 +752,12 @@ fn batch_size_zero() -> Result<(), StimError> {
 /// circuit sampling so seeded outputs agree bit-for-bit with the PyPI wheel (`_stim_sse2`, W=128) as
 /// well as `STIM_RS_SIMD_WIDTH=256` (`W=256`).
 #[test]
+// The expected bits come from the Linux wheel. Stim draws noise through the C++ standard library's
+// random distributions, whose output differs between implementations (libstdc++, libc++, MSVC).
+#[cfg_attr(
+    not(all(target_os = "linux", target_env = "gnu")),
+    ignore = "seeded output depends on the C++ standard library"
+)]
 fn seeded_exact_parity_with_python_stim() -> Result<(), StimError> {
     // 1. Seeded surface code simulation (distance=3, rounds=2, p=0.05, batch_size=256, seed=2025).
     let circuit = Circuit::surface_code(SurfaceCodeConfig {
