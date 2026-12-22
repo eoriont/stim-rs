@@ -639,6 +639,7 @@ rust::Vec<DemOpsDetectorCoordinates> dem_ops_get_detector_coordinates(
     std::set<uint64_t> indices;
     if (!has_only) {
         uint64_t total = model.dem.count_detectors();
+        stimrs::guard::check_index_set(total, "Listing the coordinates of every detector");
         for (uint64_t k = 0; k < total; ++k) {
             indices.insert(k);
         }
@@ -678,6 +679,7 @@ rust::String dem_ops_layout_str(const DetectorErrorModelHandle &model) {
     ss << "# detector layout\n";
     std::set<uint64_t> include;
     uint64_t total = model.dem.count_detectors();
+    stimrs::guard::check_index_set(total, "Listing the coordinates of every detector");
     for (uint64_t k = 0; k < total; ++k) {
         include.insert(k);
     }

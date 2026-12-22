@@ -1,4 +1,6 @@
 use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 /// Each entry is a cxx bridge at `src/ffi/<name>.rs` with its C++ half at `src/ffi/<name>.cc`.
 const BRIDGES: &[&str] = &[
@@ -15,6 +17,132 @@ const BRIDGES: &[&str] = &[
     "sampling",
 ];
 
+/// Writes `contents` to `path` unless the file already holds them, so that unchanged files keep
+/// their timestamps and cmake doesn't rebuild them.
+fn write_if_changed(path: &Path, contents: &[u8]) {
+    if fs::read(path).map(|old| old == contents).unwrap_or(false) {
+        return;
+    }
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, contents).unwrap();
+}
+
+/// Copies a directory tree, passing each file's path (relative to `from`) and contents through `edit`.
+fn copy_tree(from: &Path, to: &Path, rel: &Path, edit: &dyn Fn(&Path, Vec<u8>) -> Vec<u8>) {
+    let dir = from.join(rel);
+    for entry in fs::read_dir(&dir).unwrap_or_else(|e| panic!("reading {}: {e}", dir.display())) {
+        let entry = entry.unwrap();
+        let rel = rel.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_tree(from, to, &rel, edit);
+        } else {
+            let contents = fs::read(from.join(&rel)).unwrap();
+            write_if_changed(&to.join(&rel), &edit(&rel, contents));
+        }
+    }
+}
+
+/// Replaces the one occurrence of `from` in the text of an upstream file.
+fn patch(name: &str, text: &str, from: &str, to: &str) -> String {
+    assert!(
+        text.matches(from).count() == 1,
+        "build.rs: the patch for {name} no longer applies; upstream Stim changed around {from:?}"
+    );
+    text.replacen(from, to, 1)
+}
+
+fn patch_simd_bits(text: &str) -> String {
+    let name = "simd_bits.inl";
+    let text = patch(
+        name,
+        text,
+        "#include \"stim/mem/simd_util.h\"\n",
+        "#include \"stim/mem/simd_util.h\"\n#include \"stim/mem/stim_rs_alloc.h\"\n",
+    );
+    let text = patch(
+        name,
+        &text,
+        "    void *result = bitword<W>::aligned_malloc(num_u8);\n    memset(result, 0, num_u8);\n",
+        concat!(
+            "    if (num_u8 < (min_bits >> 3)) {\n",
+            "        throw stim_rs_alloc::out_of_memory();\n",
+            "    }\n",
+            "    stim_rs_alloc::reserve(num_u8);\n",
+            "    void *result = bitword<W>::aligned_malloc(num_u8);\n",
+            "    if (result == nullptr) {\n",
+            "        stim_rs_alloc::release(num_u8);\n",
+            "        if (num_u8 != 0) {\n",
+            "            throw stim_rs_alloc::out_of_memory();\n",
+            "        }\n",
+            "        return nullptr;\n",
+            "    }\n",
+            "    memset(result, 0, num_u8);\n",
+        ),
+    );
+    patch(
+        name,
+        &text,
+        "        bitword<W>::aligned_free(u64);\n",
+        "        stim_rs_alloc::release(num_u8_padded());\n        bitword<W>::aligned_free(u64);\n",
+    )
+}
+
+fn patch_monotonic_buffer(text: &str) -> String {
+    let text = format!("#include <cstdint>\n#include <new>\n{text}");
+    patch(
+        "monotonic_buffer.h",
+        &text,
+        "        cur.ptr_start = (T *)malloc(alloc_count * sizeof(T));\n",
+        concat!(
+            "        if (alloc_count > SIZE_MAX / sizeof(T)) {\n",
+            "            throw std::bad_alloc();\n",
+            "        }\n",
+            "        cur.ptr_start = (T *)malloc(alloc_count * sizeof(T));\n",
+            "        if (cur.ptr_start == nullptr) {\n",
+            "            throw std::bad_alloc();\n",
+            "        }\n",
+        ),
+    )
+}
+
+/// Copies the Stim sources into `OUT_DIR`, patching its allocations on the way. The submodule itself
+/// is never modified. See `include/stim_rs/alloc.h` for what the patch is for.
+fn patched_stim() -> PathBuf {
+    let root = PathBuf::from(env::var("OUT_DIR").unwrap()).join("stim-patched");
+    let keep = |_: &Path, contents: Vec<u8>| contents;
+    write_if_changed(
+        &root.join("CMakeLists.txt"),
+        &fs::read("stim/CMakeLists.txt").unwrap(),
+    );
+    copy_tree(
+        Path::new("stim/file_lists"),
+        &root.join("file_lists"),
+        Path::new(""),
+        &keep,
+    );
+    let edit = |rel: &Path, contents: Vec<u8>| {
+        let patcher: fn(&str) -> String =
+            match rel.to_str().map(|r| r.replace('\\', "/")).as_deref() {
+                Some("stim/mem/simd_bits.inl") => patch_simd_bits,
+                Some("stim/mem/monotonic_buffer.h") => patch_monotonic_buffer,
+                _ => return contents,
+            };
+        let text = String::from_utf8(contents).unwrap().replace("\r\n", "\n");
+        patcher(&text).into_bytes()
+    };
+    copy_tree(
+        Path::new("stim/src"),
+        &root.join("src"),
+        Path::new(""),
+        &edit,
+    );
+    write_if_changed(
+        &root.join("src/stim/mem/stim_rs_alloc.h"),
+        &fs::read("include/stim_rs/alloc.h").unwrap(),
+    );
+    root
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=src/ffi");
@@ -24,11 +152,14 @@ fn main() {
     println!("cargo:rerun-if-changed=stim/file_lists");
     println!("cargo:rerun-if-env-changed=STIM_RS_SIMD_WIDTH");
 
+    let stim = patched_stim();
+    let stim_src = stim.join("src");
+
     let simd_width = env::var("STIM_RS_SIMD_WIDTH").ok();
     let target = env::var("TARGET").unwrap();
 
     // Stim is always optimized: unoptimized Stim is too slow to be useful, even in debug builds.
-    let mut cmake_config = cmake::Config::new("stim");
+    let mut cmake_config = cmake::Config::new(&stim);
     cmake_config.profile("Release");
     cmake_config.define("BUILD_SHARED_LIBS", "OFF");
     cmake_config.define("CMAKE_DISABLE_FIND_PACKAGE_GTest", "ON");
@@ -65,12 +196,12 @@ fn main() {
         .flag_if_supported("-Wno-deprecated-copy")
         .include("include");
     if target.contains("msvc") {
-        bridge.include("stim/src");
+        bridge.include(&stim_src);
     } else {
         // Treat upstream Stim headers as system includes so warnings inside `stim/src`
         // (such as -Wmissing-field-initializers in template instantiations) do not fire,
         // while keeping warnings enabled for our own shim code.
-        bridge.flag("-isystem").flag("stim/src");
+        bridge.flag("-isystem").flag(stim_src.to_str().unwrap());
     }
 
     // The shim instantiates Stim templates, so it must agree with libstim about the SIMD width.

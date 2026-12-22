@@ -83,7 +83,16 @@ Initial runs revealed three binding-layer bottlenecks that made Rust `1.3–2.15
 2. **Byte-by-byte `rust::Vec::push_back(0)` in `dem_ops.cc`**: `transpose_table_to_bit_packed` zero-filled the output `rust::Vec<uint8_t>` one byte at a time (~19.5M calls at `d=25`), making `dem_sample` `1.8–2.15×` slower than Python (`225 ms` vs `125 ms` at `d=25`). Pre-allocating the output `Vec<u8>` in Rust and writing directly into `&mut [u8]` with 64-bit `memcpy` stores brought `W=128` to `1.01×` (`126 ms`) and `W=256` to `0.87×` (`109 ms`).
 3. **Extra `FrameSimulator` and `transposed_vs_ref` allocations in `sampling.cc`**: `CompiledMeasurementSampler` re-allocated a `FrameSimulator` and allocated a full intermediate `transposed_vs_ref` bit table on every call. Reusing `FrameSimulator` inside `CompiledMeasurementSamplerHandle` and fusing the `ref_sample` XOR into the 64×64 block transpose reduced `W=256` `meas_sample` at `d=25` from `89.1 ms` to `59.5 ms` (`0.75×` of Python).
 
-At equal `W=128`, measurement and detection sampling are still 13-41% slower than Python, worst at small `d`. The cause has not been established; one untested candidate is the compiler (GCC 11.4 here, GCC 14.2 for the PyPI wheel). At `W=256` (AVX2) `stim-rs` is 13-33% faster than that wheel on all four workloads, but that compares different SIMD widths.
+At equal `W=128`, measurement and detection sampling are 13-41% slower than the PyPI wheel, worst at small `d`. The compiler accounts for it: the wheel is built with GCC 14.2 and this build with GCC 11.4. Python `stim` built from the same sources with GCC 11.4 (`setup.py build_ext`, upstream's flags) shows the same gap to the wheel, and `stim-rs` is level with or faster than that build:
+
+| Workload | Python (GCC 11.4) / wheel | `stim-rs` / wheel | `stim-rs` / Python (GCC 11.4) |
+|---|---:|---:|---:|
+| `meas_sample` | 1.24-1.42× | 1.16-1.23× | 0.87-0.94× |
+| `det_sample` | 1.25-1.41× | 1.18-1.41× | 0.94-1.00× |
+| `dem_sample` | 1.03-1.07× | 1.02-1.07× | 0.98-1.00× |
+| `dem_extract` | 0.85-0.88× | 0.87-0.89× | 1.01-1.03× |
+
+Ranges are over `d = 5..25`; each time is the lower of two runs' medians, with all three builds run back to back in one allocation on 2026-12-22. A newer compiler was not available here to confirm from the other side. At `W=256` (AVX2) `stim-rs` is 13-33% faster than the wheel on all four workloads, but that compares different SIMD widths.
 
 ### Reproducing the surface-code benchmark
 

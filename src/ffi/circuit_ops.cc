@@ -314,6 +314,7 @@ rust::Vec<CircuitOpsCoordEntry> circuit_ops_get_detector_coordinates(
     std::set<uint64_t> filter;
     if (!use_only) {
         uint64_t n = circuit.circuit.count_detectors();
+        guard::check_index_set(n, "Listing the coordinates of every detector");
         for (uint64_t k = 0; k < n; ++k) {
             filter.insert(k);
         }

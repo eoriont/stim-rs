@@ -19,6 +19,10 @@ All notable changes to `stim-rs` are documented in this file.
 - `missing_detectors` rejects a zero lookback (`rec[-0]`), which upstream reads and writes one bit out of bounds.
 - `convert_file` returns an error when an output path names the same file as an input, instead of emptying the input.
 - Added `tests/hostile_sizes.rs`, which calls the circuit entry points with hostile sizes.
+- Stim is now built from a patched copy of its sources in which every bit-vector allocation is counted: the total may not pass three quarters of the available memory (`STIM_RS_MAX_MEMORY_BYTES` overrides this), and a failed allocation raises an error instead of being written to. This covers calls that have no size check of their own, including `stim_rs::main`.
+- `detecting_regions` and `get_detector_coordinates` (circuits and detector error models) return an error instead of exhausting memory when asked to list an absurd number of detectors, observables or ticks.
+- CI gained jobs for the default SIMD width, ASan + UBSan, Rust 1.81 and `cargo package`.
+- `benches/compare.md`: the 128-bit sampling gap to the PyPI wheel is the compiler. Python `stim` built with the same GCC 11.4 shows the same gap.
 - The four tests that compare seeded output with the Python wheel run on Linux with GCC's standard library only.
 
 ### Added

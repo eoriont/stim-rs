@@ -80,6 +80,11 @@ inline void check_flow_table(uint64_t num_qubits, const char *what) {
     check_bytes(sat_mul(sat_mul(num_qubits, 2), per_flow), what);
 }
 
+/// Throws unless a `std::set` holding `entries` indices can be stored (about 48 bytes a node).
+inline void check_index_set(uint64_t entries, const char *what) {
+    check_bytes(sat_mul(entries, 48), what);
+}
+
 /// Throws unless `rows` separately allocated bit vectors of `bits` bits each can be stored.
 inline void check_rows(uint64_t rows, uint64_t bits, const char *what) {
     check_bytes(sat_mul(rows, sat_add(padded_bits(bits) / 8, 64)), what);

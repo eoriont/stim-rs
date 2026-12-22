@@ -402,12 +402,17 @@ std::unique_ptr<DetectingRegionsHandle> circuit_analysis_detecting_regions(
     guard::check_observable_indices(circuit.circuit);
     auto stats = circuit.circuit.compute_stats();
     std::set<stim::DemTarget> included_target_set;
+    auto check_set = [](uint64_t entries) {
+        guard::check_index_set(entries, "Listing every detector, observable or tick of this circuit");
+    };
     auto add_all_dets = [&]() {
+        check_set(stats.num_detectors);
         for (uint64_t k = 0; k < stats.num_detectors; k++) {
             included_target_set.insert(stim::DemTarget::relative_detector_id(k));
         }
     };
     auto add_all_obs = [&]() {
+        check_set(stats.num_observables);
         for (uint64_t k = 0; k < stats.num_observables; k++) {
             included_target_set.insert(stim::DemTarget::observable_id(k));
         }
@@ -418,6 +423,7 @@ std::unique_ptr<DetectingRegionsHandle> circuit_analysis_detecting_regions(
     auto get_coords_cached = [&]() -> const std::map<uint64_t, std::vector<double>> & {
         if (!has_coords) {
             std::set<uint64_t> all_dets;
+            check_set(stats.num_detectors);
             for (uint64_t k = 0; k < stats.num_detectors; k++) {
                 all_dets.insert(k);
             }
@@ -482,6 +488,7 @@ std::unique_ptr<DetectingRegionsHandle> circuit_analysis_detecting_regions(
 
     std::set<uint64_t> included_tick_set;
     if (!use_ticks) {
+        check_set(stats.num_ticks);
         for (uint64_t k = 0; k < stats.num_ticks; k++) {
             included_tick_set.insert(k);
         }

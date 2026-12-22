@@ -78,3 +78,67 @@ jobs:
 
       - name: Run doctests
         run: cargo test --doc
+
+  test-ubuntu-native:
+    name: Test (ubuntu, default SIMD width)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: simd-native
+
+      - name: Build and run tests
+        run: cargo test --all-targets
+
+  sanitizers:
+    name: Test (ubuntu, ASan + UBSan)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: sanitizers
+
+      - name: Build and run tests under AddressSanitizer and UBSan
+        run: tools/asan_test.sh test --no-fail-fast
+
+  msrv:
+    name: Build (Rust 1.81)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: dtolnay/rust-toolchain@1.81
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: msrv
+
+      - name: Build the library with the committed lockfile
+        run: cargo build --locked
+
+  package:
+    name: Package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build the crate from its packaged files
+        run: cargo package --locked

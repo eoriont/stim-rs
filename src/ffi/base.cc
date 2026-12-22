@@ -20,6 +20,7 @@
 #include "stim/dem/detector_error_model.h"
 #include "stim/mem/simd_bit_table.h"
 #include "stim/mem/simd_bits.h"
+#include "stim/mem/stim_rs_alloc.h"
 #include "stim/mem/simd_bits_range_ref.h"
 #include "stim/simulators/frame_simulator_util.h"
 #include "stim/simulators/tableau_simulator.h"
@@ -683,6 +684,25 @@ uint64_t max_buffer_bytes() {
     static const uint64_t cached = compute_max_buffer_bytes();
     return cached;
 }
+
+// The limit on the total of Stim's live bit-vector allocations (see alloc.h): three quarters of the
+// memory available, which leaves room for everything else the process holds. The environment
+// variable STIM_RS_MAX_MEMORY_BYTES overrides it.
+static uint64_t total_allocation_limit() {
+    if (const char *text = std::getenv("STIM_RS_MAX_MEMORY_BYTES")) {
+        char *end = nullptr;
+        unsigned long long value = std::strtoull(text, &end, 10);
+        if (end != text && *end == '\0' && value > 0) {
+            return value;
+        }
+    }
+    uint64_t available = max_buffer_bytes();
+    return available - available / 4;
+}
+
+// Runs when the bindings are loaded, so the limit also covers calls with no size check of their own.
+[[maybe_unused]] static const bool alloc_limit_installed =
+    (stim_rs_alloc::limit_bytes.store(total_allocation_limit(), std::memory_order_relaxed), true);
 
 void check_bytes(uint64_t bytes, const char *what) {
     uint64_t limit = max_buffer_bytes();

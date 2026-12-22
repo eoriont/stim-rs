@@ -235,3 +235,17 @@ fn m2d_convert_file_onto_its_own_input() {
     assert!(result.is_err());
     assert_eq!(kept, "0\n1\n");
 }
+
+#[test]
+fn listing_every_detector_of_a_huge_repeat_block() {
+    let c = circuit("REPEAT 1000000000000 {\n    M 0\n    DETECTOR rec[-1]\n}");
+    assert!(c.get_detector_coordinates(None).is_err());
+    assert!(c
+        .detecting_regions(DetectingRegionsOptions::default())
+        .is_err());
+    let dem = DetectorErrorModel::from_text(
+        "repeat 1000000000000 {\n    detector D0\n    shift_detectors 1\n}",
+    )
+    .unwrap();
+    assert!(dem.get_detector_coordinates(None).is_err());
+}

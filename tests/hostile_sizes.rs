@@ -80,7 +80,8 @@ hostile! {
     decomposed all => |c| { let _ = c.decomposed(); };
     inlined_feedback no_repeat => |c| { let _ = c.with_inlined_feedback(); };
     without_noise all => |c| { let _ = c.without_noise(); };
-    detector_coordinates all => |c| { let _ = c.get_detector_coordinates(Some(&[0])); };
+    detector_coordinates all => |c| { let _ = c.get_detector_coordinates(Some(&[0]));
+        let _ = c.get_detector_coordinates(None); };
     qubit_coordinates all => |c| { let _ = c.get_final_qubit_coordinates(); };
     reference_sample all => |c| { let _ = c.reference_sample(); let _ = c.reference_sample_bit_packed(); };
     reference_signs all => |c| {
