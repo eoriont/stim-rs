@@ -11,7 +11,8 @@ cd "$root"
 export STIM_RS_SIMD_WIDTH=${STIM_RS_SIMD_WIDTH:-256}
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$root/target-asan}
 san="-fsanitize=address,undefined -fno-omit-frame-pointer -g"
-export CFLAGS="$san" CXXFLAGS="$san"
+# _GLIBCXX_ASSERTIONS turns on the bounds checks in libstdc++ that GCC 15 enables by default at -O0.
+export CFLAGS="$san" CXXFLAGS="$san -D_GLIBCXX_ASSERTIONS"
 # rustc links with -nodefaultlibs, so the sanitizer runtimes must be named explicitly.
 link="-Clink-arg=-fsanitize=address,undefined -Clink-arg=-lasan -Clink-arg=-lubsan"
 export RUSTFLAGS="$link" RUSTDOCFLAGS="$link"

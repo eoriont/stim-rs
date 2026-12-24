@@ -105,11 +105,11 @@ fn unsafe_repeated_qubit_coords_are_rejected_by_diagrams_and_explanations() {
         .unwrap();
     // Stim prints the probability through a C++ stream. libstdc++ (and so the Python wheel on
     // Linux) gives the long form; libc++ on macOS gives "0.1".
-    let text = dem.to_string();
+    let printed = dem.to_string();
     assert!(
-        text == "repeat 2 {\n\n}\nerror(0.1000000000000000056) D0 L0"
-            || text == "repeat 2 {\n\n}\nerror(0.1) D0 L0",
-        "{text}"
+        printed == "repeat 2 {\n\n}\nerror(0.1000000000000000056) D0 L0"
+            || printed == "repeat 2 {\n\n}\nerror(0.1) D0 L0",
+        "{printed}"
     );
 
     // A circuit that fails analysis builds its message from the coordinates.

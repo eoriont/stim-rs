@@ -541,8 +541,18 @@ size_t clifford_string_len(const CliffordStringHandle &c) {
 }
 
 std::unique_ptr<FlowHandle> flow_from_text(rust::Str text) {
-    // A NUL-terminated copy, because upstream reads one character past a lone trailing '-'.
     std::string copy(text.data(), text.size());
+    // Upstream indexes into the output term after stripping its sign without checking that anything
+    // is left, so an output of just "-" reads past the end of the text (and aborts under a
+    // libstdc++ built with assertions, the default from GCC 15 at -O0).
+    size_t arrow = copy.find("->");
+    if (arrow != std::string::npos) {
+        size_t start = copy.find_first_not_of(' ', arrow + 2);
+        if (start != std::string::npos && copy[start] == '-' &&
+            (start + 1 == copy.size() || copy[start + 1] == ' ')) {
+            throw std::invalid_argument("Invalid stabilizer flow text: '" + copy + "'. The output has a sign but no term.");
+        }
+    }
     // Check the Pauli terms only. The indices in rec[...] and obs[...] have a larger range.
     std::string paulis = copy;
     bool in_bracket = false;
