@@ -2,6 +2,10 @@
 use stim_rs::*;
 
 #[test]
+#[cfg_attr(
+    not(all(target_os = "linux", target_env = "gnu")),
+    ignore = "seeded output depends on the C++ standard library"
+)]
 fn dem_sampler_zero_shots_advances_rng_like_python_stim() -> Result<(), StimError> {
     // Expected values generated from official Python stim ():
     //   dem = stim.DetectorErrorModel("error(0.125) D0\nerror(0.25) D0 D1 L0\nerror(0.01) D1 D2 L1\n")

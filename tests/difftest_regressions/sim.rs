@@ -6,6 +6,10 @@
 use stim_rs::*;
 
 #[test]
+#[cfg_attr(
+    not(all(target_os = "linux", target_env = "gnu")),
+    ignore = "seeded output depends on the C++ standard library"
+)]
 fn flip_sim_bernoulli_zero_samples_bit_packed_advances_rng_like_python() -> Result<(), StimError> {
     // Python stim (same version, SIMD-width-independent because disable_stabilizer_randomization=True
     // and num_qubits=0 so no SIMD RNG draws occur before generate_bernoulli_samples):

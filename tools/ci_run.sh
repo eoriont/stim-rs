@@ -12,19 +12,26 @@ if [ "$status" -ne 0 ]; then
     python3 - "$log" <<'PY' || true
 import re, sys
 
-lines = open(sys.argv[1], errors="replace").read().splitlines()
-key = re.compile(
-    r"panicked at|FAILED|^failures:|^    \S+$|^error|error:|signal: |SIGKILL|SIGSEGV|SIGABRT"
-    r"|could not compile|undefined|ld: |Sanitizer|runtime error|^test result: F|Running "
-)
-keep = set()
-for i, line in enumerate(lines):
-    if key.search(line) and "... ok" not in line:
-        keep.update(range(max(0, i - 1), min(len(lines), i + 6)))
-picked = [lines[i] for i in sorted(keep)]
-# The last "Running" line names the test binary that failed, so keep only what follows the
-# passing ones when the selection is long.
-text = "\n".join(picked[-150:]) + "\n--- last lines ---\n" + "\n".join(lines[-40:])
+log = re.sub(r"\x1b\[[0-9;]*m", "", open(sys.argv[1], errors="replace").read())
+lines = log.splitlines()
+# Split the log at each test binary and keep the ones that did not end in "test result: ok",
+# without their passing tests. Anything before the first binary is build output.
+sections, current = [], []
+for line in lines:
+    if re.match(r"\s*(Running|Doc-tests) ", line):
+        sections.append(current)
+        current = []
+    current.append(line)
+sections.append(current)
+ran_tests = len(sections) > 1
+picked = []
+for k, section in enumerate(sections):
+    if k == 0 and ran_tests and not any("error" in line for line in section):
+        continue
+    if any(line.startswith("test result: ok") for line in section):
+        continue
+    picked += [line for line in section if line.strip() and not line.rstrip().endswith("... ok")]
+text = "\n".join(picked[-400:]) + "\n--- last lines ---\n" + "\n".join(lines[-12:])
 
 
 def emit(title, body):
