@@ -23,6 +23,37 @@ fn scratch_dir(name: &str) -> PathBuf {
     dir
 }
 
+/// Panics if this process still holds a file under `dir` open. A leaked handle is invisible on
+/// Unix until the descriptors run out, but on Windows it blocks deleting the file.
+fn assert_no_open_files(dir: &std::path::Path, after: &str) {
+    #[cfg(target_os = "linux")]
+    for entry in std::fs::read_dir("/proc/self/fd").unwrap().flatten() {
+        if let Ok(target) = std::fs::read_link(entry.path()) {
+            assert!(
+                !target.starts_with(dir),
+                "{target:?} left open after {after}"
+            );
+        }
+    }
+    #[cfg(windows)]
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        use std::os::windows::fs::OpenOptionsExt;
+        if entry.path().is_file() {
+            let exclusive = std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(entry.path());
+            assert!(
+                exclusive.is_ok(),
+                "{:?} left open after {after}: {exclusive:?}",
+                entry.path()
+            );
+        }
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    let _ = (dir, after);
+}
+
 // ------------------------------------------------------------------------------------------------
 // Sizes that used to wrap Stim's buffer arithmetic or dereference a failed allocation.
 // ------------------------------------------------------------------------------------------------
@@ -926,44 +957,75 @@ fn self_combination_works() {
 fn hostile_paths_are_errors() {
     let dir = scratch_dir("paths");
     let missing = dir.join("does_not_exist.stim");
+    assert_no_open_files(&dir, "step 1");
     let unwritable = dir.join("no_such_dir").join("out.b8");
+    assert_no_open_files(&dir, "step 2");
     let nul = "a\0b";
+    assert_no_open_files(&dir, "step 3");
 
     assert!(Circuit::from_file(&missing).is_err());
+    assert_no_open_files(&dir, "step 4");
     assert!(Circuit::from_file(&dir).is_err());
+    assert_no_open_files(&dir, "step 5");
     assert!(Circuit::from_file(nul).is_err());
+    assert_no_open_files(&dir, "step 6");
     assert!(Circuit::new().to_file(&unwritable).is_err());
+    assert_no_open_files(&dir, "step 7");
     assert!(Circuit::new().to_file(nul).is_err());
+    assert_no_open_files(&dir, "step 8");
     assert!(DetectorErrorModel::from_file(&missing).is_err());
+    assert_no_open_files(&dir, "step 9");
     assert!(DetectorErrorModel::from_file(&dir).is_err());
+    assert_no_open_files(&dir, "step 10");
     assert!(DetectorErrorModel::from_file(nul).is_err());
+    assert_no_open_files(&dir, "step 11");
     let mut dem = DetectorErrorModel::new();
+    assert_no_open_files(&dir, "step 12");
     assert!(dem.append_from_file(nul).is_err());
+    assert_no_open_files(&dir, "step 13");
     assert!(dem.append_from_file("").is_err());
+    assert_no_open_files(&dir, "step 14");
     assert!(dem.append_from_file(missing.to_str().unwrap()).is_err());
+    assert_no_open_files(&dir, "step 15");
     assert!(DetectorErrorModel::new().to_file(&unwritable).is_err());
+    assert_no_open_files(&dir, "step 16");
 
     let counts = ShotDataCounts::measurements(4);
+    assert_no_open_files(&dir, "step 17");
     assert!(read_shot_data_file(&missing, "01", counts).is_err());
+    assert_no_open_files(&dir, "step 18");
     assert!(read_shot_data_file(nul, "01", counts).is_err());
+    assert_no_open_files(&dir, "step 19");
     assert!(read_shot_data_file("", "01", counts).is_err());
+    assert_no_open_files(&dir, "step 20");
     assert!(read_shot_data_file(&missing, "nope", counts).is_err());
+    assert_no_open_files(&dir, "step 21");
     let table = BitTable::new(2, 4);
+    assert_no_open_files(&dir, "step 22");
     assert!(write_shot_data_file(&table, &unwritable, "01", counts).is_err());
+    assert_no_open_files(&dir, "step 23");
     assert!(write_shot_data_file(&table, nul, "01", counts).is_err());
+    assert_no_open_files(&dir, "step 24");
     assert!(write_shot_data_file(&table, dir.join("x"), "nope", counts).is_err());
+    assert_no_open_files(&dir, "step 25");
     assert!(
         write_shot_data_file(&table, dir.join("x"), "01", ShotDataCounts::measurements(5)).is_err()
     );
+    assert_no_open_files(&dir, "step 26");
 
     let circuit =
         Circuit::from_text("X_ERROR(0.5) 0\nM 0\nDETECTOR rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-1]")
             .unwrap();
     let mut sampler = circuit.compile_sampler(Default::default()).unwrap();
+    assert_no_open_files(&dir, "step 27");
     assert!(sampler.sample_write(3, &unwritable, "01").is_err());
+    assert_no_open_files(&dir, "step 28");
     assert!(sampler.sample_write(3, nul, "01").is_err());
+    assert_no_open_files(&dir, "step 29");
     assert!(sampler.sample_write(3, dir.join("m.01"), "bogus").is_err());
+    assert_no_open_files(&dir, "step 30");
     let mut detector_sampler = circuit.compile_detector_sampler(Some(0)).unwrap();
+    assert_no_open_files(&dir, "step 31");
     assert!(detector_sampler
         .sample_write(3, &unwritable, Default::default())
         .is_err());
@@ -974,13 +1036,17 @@ fn hostile_paths_are_errors() {
         obs_out_filepath: Some(PathBuf::from(nul)),
         ..Default::default()
     };
+    assert_no_open_files(&dir, "step 32");
     assert!(detector_sampler
         .sample_write(3, dir.join("d.01"), with_nul_obs)
         .is_err());
 
     let dem = DetectorErrorModel::from_circuit(&circuit, Default::default()).unwrap();
+    assert_no_open_files(&dir, "step 33");
     let mut dem_sampler = dem.compile_sampler(Some(0)).unwrap();
+    assert_no_open_files(&dir, "step 34");
     let nul_path = std::path::Path::new(nul);
+    assert_no_open_files(&dir, "step 35");
     for options in [
         DemSampleWriteOptions {
             det_out_file: Some(nul_path.to_path_buf()),
@@ -1005,8 +1071,10 @@ fn hostile_paths_are_errors() {
     ] {
         assert!(dem_sampler.sample_write(2, options).is_err());
     }
+    assert_no_open_files(&dir, "step 36");
 
     let m2d = circuit.compile_m2d_converter(false).unwrap();
+    assert_no_open_files(&dir, "step 37");
     assert!(m2d
         .convert_file(&missing, dir.join("out.01"), Default::default())
         .is_err());
@@ -1014,17 +1082,22 @@ fn hostile_paths_are_errors() {
         .convert_file(nul, dir.join("out.01"), Default::default())
         .is_err());
     let meas = dir.join("meas.01");
+    assert_no_open_files(&dir, "step 38");
     std::fs::write(&meas, "0\n1\n").unwrap();
+    assert_no_open_files(&dir, "step 39");
     assert!(m2d
         .convert_file(&meas, &unwritable, Default::default())
         .is_err());
     assert!(m2d.convert_file(&meas, nul, Default::default()).is_err());
+    assert_no_open_files(&dir, "step 40");
 
     let diagram = circuit
         .diagram(DiagramType::TimelineText, Default::default())
         .unwrap();
     assert!(diagram.write_to_file(&unwritable).is_err());
+    assert_no_open_files(&dir, "step 41");
     assert!(diagram.write_to_file(nul).is_err());
+    assert_no_open_files(&dir, "step 42");
 
     std::fs::remove_dir_all(dir).unwrap();
 }
@@ -1035,26 +1108,42 @@ fn hostile_file_contents_are_errors() {
 
     // A DEM tag with invalid UTF-8 used to load fine and then abort the process in to_string().
     let bad_tag = dir.join("bad_tag.dem");
+    assert_no_open_files(&dir, "step 1");
     std::fs::write(&bad_tag, b"error[\xff\xfe](0.1) D0\n").unwrap();
+    assert_no_open_files(&dir, "step 2");
     assert!(DetectorErrorModel::from_file(&bad_tag).is_err());
+    assert_no_open_files(&dir, "step 3");
     let mut dem = DetectorErrorModel::from_text("error(0.2) D1").unwrap();
+    assert_no_open_files(&dir, "step 4");
     assert!(dem.append_from_file(bad_tag.to_str().unwrap()).is_err());
+    assert_no_open_files(&dir, "step 5");
     assert_eq!(dem, DetectorErrorModel::from_text("error(0.2) D1").unwrap());
+    assert_no_open_files(&dir, "step 6");
     let bad_circuit = dir.join("bad.stim");
+    assert_no_open_files(&dir, "step 7");
     std::fs::write(&bad_circuit, b"H[\xff] 0\n").unwrap();
+    assert_no_open_files(&dir, "step 8");
     assert!(Circuit::from_file(&bad_circuit).is_err());
+    assert_no_open_files(&dir, "step 9");
     let deep = dir.join("deep.dem");
+    assert_no_open_files(&dir, "step 10");
     std::fs::write(&deep, nested_text(50_000, "repeat 2", "error(0.1) D0")).unwrap();
+    assert_no_open_files(&dir, "step 11");
     assert!(DetectorErrorModel::from_file(&deep).is_err());
+    assert_no_open_files(&dir, "step 12");
     let ok = dir.join("ok.dem");
+    assert_no_open_files(&dir, "step 13");
     std::fs::write(&ok, "error(0.125) D0 L0\n").unwrap();
+    assert_no_open_files(&dir, "step 14");
     assert_eq!(
         DetectorErrorModel::from_file(&ok).unwrap().to_string(),
         "error(0.125) D0 L0"
     );
+    assert_no_open_files(&dir, "step 15");
 
     // Truncated or malformed shot data.
     let counts = ShotDataCounts::measurements(10);
+    assert_no_open_files(&dir, "step 16");
     let cases: [(&str, &[u8]); 8] = [
         ("b8", &[0xFF]),
         ("01", b"0101\n"),
@@ -1065,6 +1154,7 @@ fn hostile_file_contents_are_errors() {
         ("dets", b"shot M99\n"),
         ("ptb64", &[1, 2, 3]),
     ];
+    assert_no_open_files(&dir, "step 17");
     for (format, bytes) in cases {
         let path = dir.join(format!("bad.{format}"));
         std::fs::write(&path, bytes).unwrap();
@@ -1073,16 +1163,22 @@ fn hostile_file_contents_are_errors() {
             "{format} {bytes:?}"
         );
     }
+    assert_no_open_files(&dir, "step 18");
     // Reading a directory finds no shots rather than failing.
     if let Ok(t) = read_shot_data_file(&dir, "01", counts) {
         assert_eq!(t.rows(), 0);
     }
+    assert_no_open_files(&dir, "step 19");
 
     // m2d on a measurement file whose width doesn't match the circuit.
     let circuit = Circuit::from_text("M 0 1\nDETECTOR rec[-1]").unwrap();
+    assert_no_open_files(&dir, "step 20");
     let m2d = circuit.compile_m2d_converter(false).unwrap();
+    assert_no_open_files(&dir, "step 21");
     let meas = dir.join("short.01");
+    assert_no_open_files(&dir, "step 22");
     std::fs::write(&meas, "0\n").unwrap();
+    assert_no_open_files(&dir, "step 23");
     assert!(m2d
         .convert_file(&meas, dir.join("out.01"), Default::default())
         .is_err());
