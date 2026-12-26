@@ -42,6 +42,27 @@ inline uint64_t sat_mul(uint64_t a, uint64_t b) {
     return a * b;
 }
 
+/// Whether the last index of a slice, `start + step * (length - 1)`, lies in `[0, n)`. False when
+/// `start` itself is outside `[0, n)` or `length` is zero. Computed without wrapping.
+inline bool slice_end_in_range(int64_t start, int64_t step, uint64_t length, uint64_t n) {
+    if (start < 0 || static_cast<uint64_t>(start) >= n || length == 0) {
+        return false;
+    }
+    uint64_t steps = length - 1;
+    if (steps == 0 || step == 0) {
+        return true;
+    }
+    uint64_t magnitude = step < 0 ? uint64_t{0} - static_cast<uint64_t>(step) : static_cast<uint64_t>(step);
+    if (steps > UINT64_MAX / magnitude) {
+        return false;
+    }
+    uint64_t distance = magnitude * steps;
+    if (step < 0) {
+        return distance <= static_cast<uint64_t>(start);
+    }
+    return distance < n - static_cast<uint64_t>(start);
+}
+
 /// Bits that Stim actually allocates for `bits` requested bits (rounded up to a whole SIMD word),
 /// saturating instead of wrapping.
 inline uint64_t padded_bits(uint64_t bits) {

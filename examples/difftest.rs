@@ -4,30 +4,42 @@
 //! and writes one line per case: `OK<TAB>result`, `ERR<TAB>message`, or `PANIC<TAB>message`.
 //! Results use the canonical formats of `examples/difftest/common.rs`.
 
+#[cfg(unix)]
 #[path = "difftest/common.rs"]
 mod common;
 
+#[cfg(unix)]
 #[path = "difftest/algebra.rs"]
 mod algebra;
+#[cfg(unix)]
 #[path = "difftest/analysis.rs"]
 mod analysis;
+#[cfg(unix)]
 #[path = "difftest/circuit.rs"]
 mod circuit;
+#[cfg(unix)]
 #[path = "difftest/convert.rs"]
 mod convert;
+#[cfg(unix)]
 #[path = "difftest/dem.rs"]
 mod dem;
+#[cfg(unix)]
 #[path = "difftest/gates.rs"]
 mod gates;
+#[cfg(unix)]
 #[path = "difftest/sampling.rs"]
 mod sampling;
+#[cfg(unix)]
 #[path = "difftest/sim.rs"]
 mod sim;
 
+#[cfg(unix)]
 use std::io::{BufRead, Write};
 
+#[cfg(unix)]
 type Dispatch = fn(&str, &[String]) -> Option<common::R>;
 
+#[cfg(unix)]
 const AREAS: &[Dispatch] = &[
     circuit::run,
     analysis::run,
@@ -39,6 +51,7 @@ const AREAS: &[Dispatch] = &[
     sampling::run,
 ];
 
+#[cfg(unix)]
 fn run_case(op: &str, args: &[String]) -> (String, String) {
     for area in AREAS {
         if let Some(result) = area(op, args) {
@@ -51,6 +64,7 @@ fn run_case(op: &str, args: &[String]) -> (String, String) {
     ("UNKNOWN".into(), op.to_string())
 }
 
+#[cfg(unix)]
 fn main() {
     std::panic::set_hook(Box::new(|_| {}));
     let stdin = std::io::stdin();
@@ -75,4 +89,11 @@ fn main() {
         writeln!(out, "{}\t{}", status, common::esc(&result)).expect("stdout");
         out.flush().expect("stdout");
     }
+}
+
+/// The harness isolates CLI cases with `fork`, so it only exists on Unix.
+#[cfg(not(unix))]
+fn main() {
+    eprintln!("difftest needs a Unix system.");
+    std::process::exit(2);
 }

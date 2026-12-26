@@ -179,22 +179,17 @@ size_t expect_size_t(uint64_t value, const char *what) {
 // which would otherwise silently turn detector targets into observable/separator targets
 // or cause validation failures inside Stim's flattened() / iter_flatten_error_instructions().
 /// Detector shift and largest detector id (relative to the start) of a DEM, computed in one
-/// linear pass. Values saturate at 2^100 so that 2^64 x 2^64 products can't wrap.
+/// linear pass. Values saturate at 2^64 - 1, far above
+/// stim::MAX_DET, so that sums and products can't wrap.
 struct DetectorShiftSummary {
-    unsigned __int128 shift = 0;
+    uint64_t shift = 0;
     bool has_detector = false;
-    unsigned __int128 max_detector = 0;
+    uint64_t max_detector = 0;
 };
-
-unsigned __int128 shift_sat(unsigned __int128 v) {
-    constexpr unsigned __int128 cap = static_cast<unsigned __int128>(1) << 100;
-    return v > cap ? cap : v;
-}
 
 DetectorShiftSummary summarize_detector_shifts(const stim::DetectorErrorModel &model) {
     DetectorShiftSummary out;
-    auto see = [&](unsigned __int128 id) {
-        id = shift_sat(id);
+    auto see = [&](uint64_t id) {
         if (!out.has_detector || id > out.max_detector) {
             out.max_detector = id;
         }
@@ -204,14 +199,14 @@ DetectorShiftSummary summarize_detector_shifts(const stim::DetectorErrorModel &m
         switch (op.type) {
             case stim::DemInstructionType::DEM_SHIFT_DETECTORS:
                 if (!op.target_data.empty()) {
-                    out.shift = shift_sat(out.shift + op.target_data[0].data);
+                    out.shift = guard::sat_add(out.shift, op.target_data[0].data);
                 }
                 break;
             case stim::DemInstructionType::DEM_DETECTOR:
             case stim::DemInstructionType::DEM_ERROR:
                 for (const auto &t : op.target_data) {
                     if (t.is_relative_detector_id()) {
-                        see(out.shift + t.raw_id());
+                        see(guard::sat_add(out.shift, t.raw_id()));
                     }
                 }
                 break;
@@ -223,9 +218,10 @@ DetectorShiftSummary summarize_detector_shifts(const stim::DetectorErrorModel &m
                 DetectorShiftSummary body = summarize_detector_shifts(op.repeat_block_body(model));
                 if (body.has_detector) {
                     // The last iteration starts after (reps - 1) body shifts.
-                    see(out.shift + shift_sat(body.shift * (reps - 1)) + body.max_detector);
+                    see(guard::sat_add(
+                        guard::sat_add(out.shift, guard::sat_mul(body.shift, reps - 1)), body.max_detector));
                 }
-                out.shift = shift_sat(out.shift + shift_sat(body.shift * reps));
+                out.shift = guard::sat_add(out.shift, guard::sat_mul(body.shift, reps));
                 break;
             }
             case stim::DemInstructionType::DEM_LOGICAL_OBSERVABLE:
@@ -242,14 +238,14 @@ DetectorShiftSummary summarize_detector_shifts(const stim::DetectorErrorModel &m
 /// non-negative, so the largest shift seen is the final one.
 void check_detector_shift_bounds(const stim::DetectorErrorModel &model, uint64_t &cur_shift) {
     DetectorShiftSummary summary = summarize_detector_shifts(model);
-    unsigned __int128 end_shift = static_cast<unsigned __int128>(cur_shift) + summary.shift;
+    uint64_t end_shift = guard::sat_add(cur_shift, summary.shift);
     if (end_shift > stim::MAX_DET) {
         throw std::overflow_error("Detector index shift exceeds maximum detector id (2^62 - 1).");
     }
-    if (summary.has_detector && static_cast<unsigned __int128>(cur_shift) + summary.max_detector > stim::MAX_DET) {
+    if (summary.has_detector && guard::sat_add(cur_shift, summary.max_detector) > stim::MAX_DET) {
         throw std::overflow_error("Shifted detector index exceeds maximum detector id (2^62 - 1).");
     }
-    cur_shift = static_cast<uint64_t>(end_shift);
+    cur_shift = end_shift;
 }
 
 /// Number of error instructions after flattening, saturating at UINT64_MAX. Upstream's
@@ -568,9 +564,7 @@ std::unique_ptr<DetectorErrorModelHandle> dem_ops_slice(
     if (start < 0 || static_cast<size_t>(start) >= len) {
         throw std::out_of_range("Slice start index out of range.");
     }
-    __int128 last = static_cast<__int128>(start) +
-                    static_cast<__int128>(step) * static_cast<__int128>(slice_length - 1);
-    if (last < 0 || static_cast<unsigned __int128>(last) >= len) {
+    if (!guard::slice_end_in_range(start, step, static_cast<uint64_t>(slice_length), len)) {
         throw std::out_of_range("Slice end index out of range.");
     }
     return std::make_unique<DetectorErrorModelHandle>(model.dem.py_get_slice(start, step, slice_length));

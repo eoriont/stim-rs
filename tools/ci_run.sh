@@ -9,7 +9,8 @@ log="$(mktemp)"
 "$@" 2>&1 | tee "$log"
 status=${PIPESTATUS[0]}
 if [ "$status" -ne 0 ]; then
-    python3 - "$log" <<'PY' || true
+    python=$(command -v python3 || command -v python)
+    "$python" - "$log" <<'PY' || true
 import re, sys
 
 log = re.sub(r"\x1b\[[0-9;]*m", "", open(sys.argv[1], errors="replace").read())

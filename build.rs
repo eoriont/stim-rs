@@ -143,6 +143,27 @@ fn patched_stim() -> PathBuf {
     root
 }
 
+/// Compiler flags that select Stim's SIMD width under MSVC, which has no `-march=native` and never
+/// defines `__SSE2__`. Stim picks its word type from `__AVX2__` and `__SSE2__`. With no width
+/// requested, a native build uses AVX2 when the build machine has it and SSE2 otherwise.
+fn msvc_simd_flags(target: &str, simd_width: Option<&str>) -> Vec<&'static str> {
+    if !(target.contains("msvc") && target.starts_with("x86_64")) {
+        return Vec::new();
+    }
+    let native = env::var("HOST").map(|host| host == target).unwrap_or(false);
+    #[cfg(target_arch = "x86_64")]
+    let host_has_avx2 = std::arch::is_x86_feature_detected!("avx2");
+    #[cfg(not(target_arch = "x86_64"))]
+    let host_has_avx2 = false;
+    match simd_width {
+        Some("256") => vec!["/arch:AVX2"],
+        None if native && host_has_avx2 => vec!["/arch:AVX2"],
+        Some("128") | None => vec!["/D__SSE2__=1"],
+        Some("64") => Vec::new(),
+        Some(other) => panic!("STIM_RS_SIMD_WIDTH must be 64, 128 or 256, got {other:?}"),
+    }
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=src/ffi");
@@ -155,7 +176,10 @@ fn main() {
     let stim = patched_stim();
     let stim_src = stim.join("src");
 
-    let simd_width = env::var("STIM_RS_SIMD_WIDTH").ok();
+    // An empty value means the same as leaving it unset.
+    let simd_width = env::var("STIM_RS_SIMD_WIDTH")
+        .ok()
+        .filter(|width| !width.is_empty());
     let target = env::var("TARGET").unwrap();
 
     // Stim is always optimized: unoptimized Stim is too slow to be useful, even in debug builds.
@@ -168,7 +192,12 @@ fn main() {
     cmake_config.define("pybind11_FOUND", "FALSE");
     cmake_config.define("CMAKE_DISABLE_FIND_PACKAGE_Python", "ON");
     cmake_config.define("Python_FOUND", "FALSE");
-    if let Some(width) = simd_width.as_deref() {
+    let msvc_flags = msvc_simd_flags(&target, simd_width.as_deref());
+    if target.contains("msvc") {
+        for flag in &msvc_flags {
+            cmake_config.cxxflag(flag);
+        }
+    } else if let Some(width) = simd_width.as_deref() {
         cmake_config.define("SIMD_WIDTH", width);
     }
     let dst = cmake_config.build_target("libstim").build();
@@ -189,6 +218,7 @@ fn main() {
     let mut bridge = cxx_build::bridges(BRIDGES.iter().map(|b| format!("src/ffi/{b}.rs")));
     bridge
         .files(BRIDGES.iter().map(|b| format!("src/ffi/{b}.cc")))
+        .file("src/ffi/sysmem.cc")
         .std("c++20")
         .define("NDEBUG", None)
         .flag_if_supported("-fno-strict-aliasing")
@@ -217,6 +247,9 @@ fn main() {
         for flag in flags {
             bridge.flag(flag);
         }
+    }
+    for flag in &msvc_flags {
+        bridge.flag(flag);
     }
     bridge.compile("stimrs_ffi");
 

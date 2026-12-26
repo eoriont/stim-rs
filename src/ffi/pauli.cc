@@ -127,8 +127,7 @@ std::unique_ptr<PauliStringHandle> pauli_get_slice(
         throw std::out_of_range("slice start out of range");
     }
     if (slice_length > 1) {
-        __int128 last = static_cast<__int128>(start) + static_cast<__int128>(slice_length - 1) * static_cast<__int128>(step);
-        if (last < 0 || last >= static_cast<__int128>(n)) {
+        if (!guard::slice_end_in_range(start, step, slice_length, n)) {
             throw std::out_of_range("slice end out of range");
         }
     }

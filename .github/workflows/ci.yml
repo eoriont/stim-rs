@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, sync-upstream]
+    branches: [main, sync-upstream, windows-support]
   pull_request:
 
 permissions:
@@ -78,6 +78,34 @@ jobs:
 
       - name: Run doctests
         run: cargo test --doc
+
+  test-windows:
+    name: Test (windows, SIMD ${{ matrix.simd_width || 'default' }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        simd_width: ['', '64', '128', '256']
+    env:
+      STIM_RS_SIMD_WIDTH: ${{ matrix.simd_width }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-${{ matrix.simd_width }}
+
+      - name: Build and run tests
+        shell: bash
+        run: tools/ci_run.sh cargo test --all-targets --no-fail-fast
+
+      - name: Run doctests
+        shell: bash
+        run: tools/ci_run.sh cargo test --doc
 
   test-ubuntu-native:
     name: Test (ubuntu, default SIMD width)

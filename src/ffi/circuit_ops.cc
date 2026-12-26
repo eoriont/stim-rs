@@ -287,11 +287,8 @@ std::unique_ptr<CircuitHandle> circuit_ops_slice(
     if (slice_length == 0) {
         return std::make_unique<CircuitHandle>(stim::Circuit());
     }
-    const __int128 n = static_cast<__int128>(circuit.circuit.operations.size());
-    const __int128 first = static_cast<__int128>(start);
-    const __int128 last =
-        first + static_cast<__int128>(step) * static_cast<__int128>(slice_length - 1);
-    if (first < 0 || first >= n || last < 0 || last >= n) {
+    if (!guard::slice_end_in_range(
+            start, step, static_cast<uint64_t>(slice_length), circuit.circuit.operations.size())) {
         throw std::out_of_range("Circuit slice bounds out of range.");
     }
     return std::make_unique<CircuitHandle>(circuit.circuit.py_get_slice(start, step, slice_length));

@@ -48,9 +48,7 @@ void validate_slice_bounds(size_t num_qubits, int64_t start, int64_t step, size_
     if (start < 0 || static_cast<uint64_t>(start) >= num_qubits) {
         throw std::out_of_range("Slice start out of range.");
     }
-    __int128 end_idx = static_cast<__int128>(start) +
-                       static_cast<__int128>(step) * static_cast<__int128>(slice_length - 1);
-    if (end_idx < 0 || end_idx >= static_cast<__int128>(num_qubits)) {
+    if (!guard::slice_end_in_range(start, step, slice_length, num_qubits)) {
         throw std::out_of_range("Slice end out of range.");
     }
 }
@@ -414,8 +412,7 @@ void gates_clifford_string_set_slice_gate(
     }
     auto bits = stim::gate_to_bits(g.id);
     for (size_t k = 0; k < slice_length; k++) {
-        size_t target_k = static_cast<size_t>(
-            static_cast<__int128>(start) + static_cast<__int128>(step) * static_cast<__int128>(k));
+        size_t target_k = static_cast<size_t>(start + step * static_cast<int64_t>(k));
         c.value.z_signs[target_k] = bits[0];
         c.value.x_signs[target_k] = bits[1];
         c.value.inv_x2x[target_k] = bits[2];
@@ -439,8 +436,7 @@ void gates_clifford_string_set_slice_clifford(
         throw std::invalid_argument(ss.str());
     }
     for (size_t k = 0; k < slice_length; k++) {
-        size_t target_k = static_cast<size_t>(
-            static_cast<__int128>(start) + static_cast<__int128>(step) * static_cast<__int128>(k));
+        size_t target_k = static_cast<size_t>(start + step * static_cast<int64_t>(k));
         c.value.set_gate_at(target_k, other.value.gate_at(k));
     }
 }
@@ -460,8 +456,7 @@ void gates_clifford_string_set_slice_pauli(
         throw std::invalid_argument(ss.str());
     }
     for (size_t k = 0; k < slice_length; k++) {
-        size_t target_k = static_cast<size_t>(
-            static_cast<__int128>(start) + static_cast<__int128>(step) * static_cast<__int128>(k));
+        size_t target_k = static_cast<size_t>(start + step * static_cast<int64_t>(k));
         c.value.inv_x2x[target_k] = false;
         c.value.x2z[target_k] = false;
         c.value.z2x[target_k] = false;

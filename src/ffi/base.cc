@@ -594,6 +594,8 @@ rust::String flow_str(const FlowHandle &f) {
 namespace stimrs {
 namespace guard {
 
+uint64_t windows_physical_memory_bytes();  // sysmem.cc
+
 namespace {
 
 #if defined(__linux__)
@@ -684,6 +686,12 @@ uint64_t compute_max_buffer_bytes() {
 #endif
 #if defined(__linux__)
     limit = std::min(limit, cgroup_memory_limit());
+#endif
+#if defined(_WIN32)
+    uint64_t physical = windows_physical_memory_bytes();
+    if (physical > 0) {
+        limit = physical;
+    }
 #endif
     return limit;
 }
