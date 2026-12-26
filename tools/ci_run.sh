@@ -31,7 +31,13 @@ for k, section in enumerate(sections):
         continue
     if any(line.startswith("test result: ok") for line in section):
         continue
-    picked += [line for line in section if line.strip() and not line.rstrip().endswith("... ok")]
+    picked += [
+        line
+        for line in section
+        if line.strip()
+        and not line.rstrip().endswith("... ok")
+        and not re.match(r"\s*(Compiling|Downloaded|Downloading|Updating|Locking) ", line)
+    ]
 text = "\n".join(picked[-400:]) + "\n--- last lines ---\n" + "\n".join(lines[-12:])
 
 
