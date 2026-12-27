@@ -25,6 +25,13 @@ All notable changes to `stim-rs` are documented in this file.
 - `benches/compare.md`: the 128-bit sampling gap to the PyPI wheel is the compiler. Python `stim` built with the same GCC 11.4 shows the same gap.
 - The four tests that compare seeded output with the Python wheel run on Linux with GCC's standard library only.
 
+### Windows
+
+- Builds and passes the tests with MSVC on `x86_64`. The shim no longer uses `__int128`, the memory limit reads physical memory through the Windows API, `STIM_RS_SIMD_WIDTH` selects Stim's word width through MSVC flags (see the README), and both `libstim` and the shim are compiled with `/EHsc` so an error releases the files and buffers it held.
+- `DetectorErrorModel` detector-shift totals saturate at 2^64 - 1 instead of being computed in 128 bits.
+- The `difftest` example is Unix-only; elsewhere it prints a message and exits with status 2.
+- `Cargo.lock` moves the `cmake` crate to 0.1.58, which recognises Visual Studio 2026.
+
 ### Added
 
 - **Python API coverage by name** (435 of 438 symbols from `stim/doc/stim.pyi` mapped; the remaining 3 are deprecated or Python-only syntax):

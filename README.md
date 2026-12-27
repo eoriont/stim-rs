@@ -125,6 +125,13 @@ On non-MSVC `x86_64` targets, `build.rs` controls Stim's SIMD word width via `ST
 - **`STIM_RS_SIMD_WIDTH=128`**: `-mno-avx2 -msse2` (128-bit SSE2 words; portable across x86_64).
 - **`STIM_RS_SIMD_WIDTH=64`**: `-mno-avx2 -mno-sse2` (64-bit scalar fallback).
 
+On Windows with MSVC the same variable selects the width, with MSVC's own flags:
+
+- **Unset (default)**: `/arch:AVX2` (256-bit words) when the build machine has AVX2 and is not cross-compiling, otherwise 128-bit SSE2 words. A binary built with AVX2 will not run on a CPU without it.
+- **`STIM_RS_SIMD_WIDTH=256`**: `/arch:AVX2`.
+- **`STIM_RS_SIMD_WIDTH=128`**: 128-bit SSE2 words.
+- **`STIM_RS_SIMD_WIDTH=64`**: 64-bit scalar fallback.
+
 Both `libstim` and the C++ shim receive the same flags so they always agree on `stim::MAX_BITWORD_WIDTH`. `libstim` is always built with CMake's `Release` profile even under `cargo test` / debug builds.
 
 ### Reproducibility and Python parity
@@ -152,7 +159,7 @@ See [benches/compare.md](benches/compare.md) for measurements comparing `stim-rs
 
 - **Coverage**: `0.2.0` maps 435 of 438 public symbols from `stim/doc/stim.pyi`. The 3 unmapped entries are `PauliString.__pos__` (Rust has no unary `+`) and two deprecated `Circuit` aliases (`append_operation`, `flattened_operations`).
 - **Stability**: pre-`1.0`. Existing `0.1.0` public names remain supported, but newer `0.2.0` Rust-side option structs and helper signatures may still evolve before `1.0`.
-- **Platforms**: tested on Linux `x86_64` at 64-, 128-, and 256-bit SIMD widths. macOS is in the CI workflow but has not been tested yet. Windows/MSVC does not work yet: the C++ shim uses `__int128`, which MSVC lacks.
+- **Platforms**: CI runs the tests on Linux `x86_64` (GCC; 64-, 128- and 256-bit and the default width), macOS (Apple Clang) and Windows `x86_64` (MSVC; the same four widths). The `difftest` example, which forks a process per case, runs on Unix only; on Windows it prints a message and exits.
 - **Rust version**: 1.81 or newer. The newest versions of some dependencies need a newer Rust. On 1.81 to 1.83, set `rust-version` in your `Cargo.toml` and create the lockfile with a recent Cargo: `CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback cargo +stable generate-lockfile`.
 - **Crash safety**: the API returns errors for inputs that make Stim itself crash or corrupt memory, as far as they are known. The exception is `stim_rs::main`, which runs Stim's own command line without the per-call checks. See its documentation.
 - **Memory limit**: Stim's bit vectors and tables may use at most three quarters of the memory available to the process (physical memory, or a lower `ulimit` or cgroup limit) in total. A call that would pass the limit returns an error, or panics if the method has no `Result`. Set `STIM_RS_MAX_MEMORY_BYTES` to choose the limit yourself. Other memory (instruction lists, results held in Rust) is not counted, so a very large computation can still exhaust memory.
