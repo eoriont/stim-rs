@@ -192,7 +192,13 @@ fn main() {
     cmake_config.define("pybind11_FOUND", "FALSE");
     cmake_config.define("CMAKE_DISABLE_FIND_PACKAGE_Python", "ON");
     cmake_config.define("Python_FOUND", "FALSE");
-    let msvc_flags = msvc_simd_flags(&target, simd_width.as_deref());
+    let mut msvc_flags = msvc_simd_flags(&target, simd_width.as_deref());
+    if target.contains("msvc") {
+        // Neither `cc` nor `cmake` asks MSVC for C++ unwinding. Without it a thrown exception is
+        // still caught, but the destructors between the throw and the catch are skipped, which
+        // leaks whatever they own (open files, buffers) on every error path.
+        msvc_flags.push("/EHsc");
+    }
     if target.contains("msvc") {
         for flag in &msvc_flags {
             cmake_config.cxxflag(flag);
